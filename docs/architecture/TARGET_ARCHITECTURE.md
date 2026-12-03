@@ -1,244 +1,181 @@
-# AuraClave — Target Architecture
+# AuraClave 2.0 architecture
 
-## 1. Product and architecture decisions
+Describes what is **implemented**, not a proposal.
 
-| Decision | Selection |
+---
+
+## Topology
+
+```
+Browser ──HTTPS──┐
+                 ├──► Static frontend (Vercel/Netlify)    React 19 + Vite
+                 │
+                 └──► AuraClave API (Render Web Service)  Express + TypeScript
+                            │
+                            ├──► MongoDB Atlas      all persistent state
+                            ├──► LiveKit Cloud      WebRTC SFU + webhooks
+                            ├──► Groq               LLM + Whisper
+                            ├──► Cloudinary         file bytes
+                            └──► SMTP               transactional email
+```
+
+The frontend and backend deploy independently and share nothing but the API
+contract. The frontend holds no secret: it knows only `VITE_API_URL`.
+
+---
+
+## Backend layers
+
+```
+src/
+  config/      env validation, mongoose connection, structured logger
+  models/      22 mongoose schemas — the only place field shapes are defined
+  middleware/  auth, workspace roles, zod validation, errors, CORS,
+               helmet, rate limits, NoSQL sanitising
+  controllers/ HTTP handlers: parse, delegate, serialise
+  routes/      versioned routers under /api/v1
+  services/    business logic and integrations
+  sockets/     Socket.IO bootstrap, rooms registry, event handlers
+  validators/  zod schemas, one module per domain
+  jobs/        interval tasks (reminders, stale-meeting cleanup)
+  utils/       ApiError, asyncHandler, pagination, token hashing
+  scripts/     JSON-store migration, development seed
+```
+
+Each layer only reaches downward. A controller never touches another
+controller; a service never imports a route.
+
+### Two pieces worth their own mention
+
+**`services/access.service.ts`** is the single answer to "may this user see
+this?" Both the HTTP controllers and the Socket.IO handlers call it, so a
+websocket cannot reach data an HTTP request would refuse. Without one shared
+implementation, that divergence is close to inevitable.
+
+**`sockets/registry.ts`** is a tiny indirection holding the `io` instance, so
+services can broadcast without importing the socket bootstrap that imports
+them. Emits are no-ops until a server is attached, which keeps the HTTP app
+testable on its own — the 35 contract specs depend on this.
+
+---
+
+## Request flow
+
+```
+helmet → CORS allowlist → body parse → NoSQL sanitise → rate limit
+  → route match → requireAuth → requireWorkspaceRole → zod validate
+  → controller → service → mongoose
+  → { data, meta } | central error handler
+```
+
+`requireAuth` loads the user from MongoDB on every request rather than trusting
+the token body, so a disabled account or a renamed user takes effect at once.
+`requireWorkspaceRole` resolves the workspace and the caller's role server-side;
+no handler is allowed to trust a client-supplied role.
+
+The LiveKit webhook is mounted **before** `express.json()`, because signature
+verification needs the exact bytes that were signed.
+
+## Real-time flow
+
+```
+Client ──handshake { token } ──► Socket.IO
+                                   │ verify, load user, reject if invalid
+                                   ├─► join user:<id>
+                                   └─► join workspace:<id> for each membership
+
+channel:join <id> ──► access.service check ──► join channel:<id> | refuse
+```
+
+Writes always go over HTTP and persist first; the socket carries the
+notification. A dropped socket therefore never costs a message, and a reload
+shows the same history. The inverse — write over the socket, persist later — is
+what makes chat lose messages.
+
+---
+
+## Security model
+
+| Concern | Control |
 |---|---|
-| Product | Enterprise collaboration and communication platform |
-| Differentiator | Participant-specific multilingual communication + meeting intelligence |
-| Markets | India and global |
-| Launch | Public launch after production hardening |
-| Backend shape | Modular monolith |
-| Scale-out | Independently deployable workers for CPU/network/provider-heavy jobs |
-| Media | LiveKit SFU |
-| Durable system of record | PostgreSQL |
-| Ephemeral coordination | Redis |
-| Object storage | S3-compatible storage |
-| API | Versioned REST + authenticated realtime channels |
+| Passwords | bcrypt, cost 12. `select: false` on the hash field |
+| Sessions | Short access token; refresh token random, SHA-256 hashed, rotating. Replay of a revoked token revokes the family |
+| Secrets | Fatal if absent in production. Never in frontend code or `VITE_` variables |
+| CORS | Explicit `FRONTEND_URL` allowlist. No origin reflection |
+| Authorisation | Server-side only, through one access service shared by HTTP and sockets |
+| Existence leaks | 404 rather than 403 for a workspace, private channel, DM or meeting with no claim |
+| Injection | Keys starting `$` or containing `.` stripped from body, params and query |
+| Validation | zod on every input; unknown keys stripped; output replaces the input |
+| Rate limits | Per user when signed in, per IPv6 /64 otherwise. Separate budgets for credentials, resets, AI and uploads |
+| Headers | helmet, HSTS in production, `x-powered-by` removed |
+| Uploads | Allowlisted MIME types, decoded-size check, filename sanitising, workspace-scoped storage paths |
+| LiveKit | Tokens minted server-side. `roomAdmin` set from the server's host check, never requestable |
+| Webhooks | JWT signature verified; unsigned requests get 401 with no detail |
+| Transcription | Requires the meeting's flag **and** the individual's consent, timestamped |
+| Errors | 5xx messages never echoed. A 503 for an unconfigured integration is the exception, and carries setup instructions |
+| Logging | Keys matching password, token, secret, apikey, authorization or cookie are redacted |
+| Audit | Workspace, auth, meeting and AI actions recorded with actor, IP and user agent. No credentials, no message bodies |
 
-Do not start with microservices. The modular monolith keeps transactions and development manageable while worker processes isolate speech, translation, AI, and notifications.
+---
 
-## 2. Logical architecture
+## Integration pattern
 
-```mermaid
-flowchart TB
-  WEB[Web Client - React] --> EDGE[HTTPS / API Gateway]
-  MOB[Mobile Client - Expo] --> EDGE
-  EDGE --> API[Node.js API - Modular Monolith]
-  API --> PG[(PostgreSQL)]
-  API --> REDIS[(Redis)]
-  API --> LK[LiveKit SFU]
-  API --> OBJ[(Object Storage)]
-  REDIS --> Q[Job Queues]
-  Q --> ASR[Speech Worker]
-  Q --> TR[Translation Worker]
-  Q --> AI[AI Worker]
-  Q --> NOTIF[Notification Worker]
-  ASR --> SP[Speech Provider Adapters]
-  TR --> TP[Translation Provider Adapters]
-  AI --> AIP[LLM Provider Adapters]
-  LK --> CLIENTS[Authorized Meeting Participants]
-  API --> OBS[Logs / Metrics / Traces]
-  ASR --> OBS
-  TR --> OBS
-  AI --> OBS
-```
+Every integration follows the same shape, because partial configuration is the
+normal state of a free-tier deployment:
 
-## 3. Deployment topology
+1. A `configured` getter on the env object.
+2. The service throws `ApiError.unavailable(...)` naming the variables to set.
+3. A status endpoint (`/health`, `/ai/status`, `/files/status`) reports it.
+4. The UI reads that and says so, instead of offering a control that fails.
 
-### Core API
-- Stateless Node.js/TypeScript API instances.
-- Authentication middleware, tenant context, authorization policy engine.
-- REST `/api/v1`.
-- WebSocket/SSE only where persistent event delivery is needed.
-- PostgreSQL transactions for durable state.
-- Redis for rate limiting, ephemeral presence, locks, cache, and queue transport.
+The result is that AuraClave with no LiveKit, Groq, Cloudinary or SMTP keys is
+a working chat and task platform that explains what is missing — rather than an
+app with four broken buttons.
 
-### Independent workers
-- `speech-worker`: manages provider streaming sessions and ASR.
-- `translation-worker`: language routing, glossary/context, translation provider calls, caching.
-- `ai-worker`: summaries, decisions, action items, meeting Q&A.
-- `notification-worker`: email, push, reminders, invitations.
+---
 
-Workers must be idempotent, observable, restartable, and safe under duplicate job delivery.
+## Architecture decisions
 
-### Real-time media
-- LiveKit handles media transport and SFU functions.
-- API issues short-lived LiveKit tokens only after authorization.
-- LiveKit webhooks update backend state after signature verification and replay protection.
-- Never use a room name or client-side role flag as sufficient authorization.
+**MongoDB over PostgreSQL.** The brief mandates it. The documents here are
+genuinely document-shaped — a transcript with its segments, a summary with its
+lists, a task with its comments — so this is not a fight against the grain.
+Membership is where relational would have been cheaper, which is why membership
+lives in its own indexed collections rather than embedded arrays.
 
-### Storage
-- PostgreSQL: identity, organizations, meetings, participants, admission, transcripts metadata, translations, AI artifacts, billing, audit, consent.
-- Redis: presence, transient coordination, throttling, job queue.
-- Object storage: recordings and generated exports, encrypted with lifecycle policies.
-- Secrets: managed secret store, not committed files or client bundles.
+**Separate membership collections.** `WorkspaceMember`, `ChannelMember` and
+`ConversationMember` exist because "which workspaces am I in?" runs on every
+request, and an embedded array makes it a scan.
 
-## 4. Module boundaries
+**Proposals before tasks.** AI-extracted action items are a separate collection
+with `status: pending`. A model's inference never lands in someone's work queue
+unreviewed. This also makes "never invent an assignee or deadline" enforceable
+rather than aspirational: the fields are simply empty when the transcript did
+not state them.
 
-| Module | Owns | Must not own |
-|---|---|---|
-| Identity | Accounts, sessions, verification, recovery, MFA | Meeting admission decisions |
-| Organization | Tenants, memberships, teams, invitations, policies | RTC provider tokens |
-| Authorization | Policy evaluation, tenant scoping, permission checks | UI-only role state |
-| Meeting | Meeting lifecycle, settings, schedule, ownership | Raw media transport |
-| Admission | Join requests, guest access, waiting room state | Client-trusted admission |
-| RTC | LiveKit tokens, webhooks, provider lifecycle | Product identity records |
-| Speech | Audio session orchestration, ASR segments | Organization membership authority |
-| Translation | Language preferences, glossary, translation jobs | Speech source-of-truth |
-| Intelligence | Summaries, decisions, tasks, Q&A | Unscoped transcript retrieval |
-| Workspace | Shared docs, notes, tasks, meeting library | Billing entitlement calculation |
-| Billing | Plans, entitlements, usage, payments | Client-reported authoritative usage |
-| Notification | Email, push, reminders | Authentication decisions |
-| Audit & compliance | Audit, consent, retention, deletion jobs | Untracked destructive operations |
+**Keyset pagination for messages.** `?before=<id>` instead of `?page=`. Offset
+pagination shifts under you as new messages arrive, which is exactly when a
+chat client is paging.
 
-Each module exposes application services and typed contracts. Cross-module access should go through service interfaces, not direct ad-hoc table manipulation.
+**Soft deletes where history matters.** A deleted message keeps its row so
+thread structure and counts stay correct. A workspace archives rather than
+deletes. A file is hidden before storage removal, so a failed Cloudinary call
+cannot leave a reachable orphan.
 
-## 5. Core request flows
+**Short access tokens, rotating refresh tokens.** The pre-2.0 design used a
+30-day access token, which cannot be revoked. Fifteen minutes plus rotation
+means a stolen token has a short life and a stolen refresh token is detected on
+reuse.
 
-### 5.1 Authenticated meeting join
-1. Client authenticates with the identity service.
-2. Client requests `POST /api/v1/meetings/{meetingId}/join`.
-3. API verifies account status and session.
-4. API loads meeting and tenant context.
-5. Authorization checks organization membership, guest invitation, meeting status, and access policy.
-6. Admission service evaluates waiting-room state.
-7. If pending, return a pending state and do not issue a LiveKit token.
-8. If admitted, create/update participant state transactionally.
-9. RTC service issues a short-lived token with minimum necessary grants.
-10. Client connects to LiveKit.
-11. Verified LiveKit webhooks update presence/lifecycle.
+---
 
-### 5.2 Multilingual captions
-1. Participant audio reaches LiveKit.
-2. Authorized server-side media integration routes audio to a speech session.
-3. VAD/chunking feeds the selected streaming ASR provider.
-4. ASR emits interim and final transcript segments with stable sequence numbers.
-5. Final segment is persisted according to tenant retention policy.
-6. Translation orchestrator determines distinct target languages among active participants.
-7. Translate once per target language per source segment, using glossary/context and tenant-scoped cache.
-8. Publish caption events with original and translated text, speaker attribution, timestamps, and sequence.
-9. Client renders original/translated/bilingual mode based on preference.
-10. Provider failures are surfaced as degraded state; retries must not duplicate final captions.
+## Known architectural limits
 
-**Important:** Browser Web Speech API can be retained as an optional local fallback. It is not the only production ASR path.
+Both matter the moment this scales past one instance:
 
-### 5.3 AI meeting intelligence
-1. Meeting ends or an authorized user requests a summary.
-2. API creates an AI job and returns job ID.
-3. Worker loads only transcript segments authorized for that meeting and tenant.
-4. Worker calls a provider adapter with bounded context.
-5. Output is schema-validated and stored with model/provider/version.
-6. Decisions and action items reference evidence segment IDs.
-7. UI presents results for human review.
-8. “Ask this meeting” retrieves authorized evidence and returns source references/timestamps.
+- **Socket.IO has no shared adapter.** Fan-out is per-instance. Needs
+  `@socket.io/redis-adapter` before scaling.
+- **Scheduled jobs are in-process intervals.** Every instance would send every
+  reminder. Needs a shared scheduler or a distributed lock.
 
-## 6. Translation contracts
-
-### Provider interfaces
-
-```ts
-export interface SpeechProvider {
-  connect(config: SpeechConfig): Promise<SpeechSession>;
-  sendAudio(session: SpeechSession, chunk: AudioChunk): Promise<void>;
-  close(session: SpeechSession): Promise<void>;
-}
-
-export interface TranslationProvider {
-  translate(input: TranslationInput): Promise<TranslationResult>;
-}
-
-export interface AIProvider {
-  generate(input: AIRequest): Promise<AIResponse>;
-}
-```
-
-### Caption event
-
-```ts
-type CaptionEventV1 = {
-  schemaVersion: 1;
-  eventId: string;
-  meetingId: string;
-  speakerId: string;
-  sequenceNumber: number;
-  sourceLanguage: string;
-  targetLanguage?: string;
-  originalText: string;
-  translatedText?: string;
-  startTimeMs: number;
-  endTimeMs: number;
-  status: "interim" | "final";
-  provider: string;
-  createdAt: string;
-};
-```
-
-Validate payload schema, maximum text length, meeting membership, sender identity, sequence progression, and deduplication. Do not treat a client-provided `speakerId` as proof of identity.
-
-## 7. Data and event ownership
-
-- PostgreSQL is authoritative for durable meeting, membership, admission, transcript, translation, AI, billing, and audit records.
-- Redis is not the only copy of any security-critical decision.
-- LiveKit is authoritative for media transport state, but not tenant membership or product permissions.
-- Queue messages contain IDs and versioned metadata; workers reload authoritative records.
-- All jobs carry idempotency keys and correlation IDs.
-
-## 8. API conventions
-
-- Prefix: `/api/v1`.
-- JSON request/response validation using a shared schema library.
-- Consistent error envelope with stable machine-readable codes.
-- Pagination for list endpoints.
-- UTC timestamps in ISO 8601.
-- Idempotency keys for payment, job creation, and other retry-sensitive operations.
-- OpenAPI contract generated and checked in CI.
-- Rate limits per account, tenant, IP, and sensitive action.
-
-Key endpoints:
-- Auth: `/auth/register`, `/auth/login`, `/auth/logout`, `/auth/refresh`, `/auth/me`.
-- Organizations: `/organizations`, `/organizations/{id}/members`, `/invitations`.
-- Meetings: `/meetings`, `/meetings/{id}`, `/meetings/{id}/join`, `/meetings/{id}/leave`.
-- Admission: `/meetings/{id}/join-requests`, `/meetings/{id}/admission`.
-- RTC: `/meetings/{id}/rtc-token`, `/webhooks/livekit`.
-- Captions: `/meetings/{id}/captions/preferences`, `/transcripts`, `/translation-feedback`.
-- AI: `/meetings/{id}/summary`, `/action-items`, `/questions`.
-- Billing: `/billing/plans`, `/billing/subscription`, `/billing/usage`, provider webhook endpoints.
-
-## 9. Observability and reliability
-
-Every request/job/event should carry:
-- `requestId` / `correlationId`
-- tenant ID where applicable
-- meeting ID where applicable
-- actor ID (not secrets)
-- provider and model metadata
-- latency and outcome
-
-Track API latency/error rate, DB pool health, queue depth/age, worker failures, provider rate limits/timeouts, meeting join success, reconnects, ASR/translation latency, caption delivery, and usage cost.
-
-Do not log raw audio, access tokens, passwords, or full transcript content by default. Sensitive diagnostic capture requires explicit policy and redaction.
-
-## 10. Architecture decision records
-
-### ADR-001: Modular monolith first
-**Decision:** One modular API codebase with independent worker processes.  
-**Reason:** Lower operational overhead and simpler transactions while preserving future extraction paths.  
-**Revisit when:** A module needs independent scaling, deployment cadence, security boundary, or team ownership.
-
-### ADR-002: PostgreSQL as system of record
-**Decision:** PostgreSQL owns durable product state.  
-**Reason:** Transactions, constraints, relational tenant boundaries, backups, and operational maturity.  
-**Revisit when:** A concrete workload demonstrates a specialized storage need.
-
-### ADR-003: LiveKit for media transport
-**Decision:** Retain LiveKit as the media/SFU layer.  
-**Reason:** Avoid rebuilding media infrastructure; keep product authorization in AuraClave.
-
-### ADR-004: Provider adapters for speech and translation
-**Decision:** No provider-specific business logic in UI or domain modules.  
-**Reason:** Benchmark providers and switch/fail over without redesigning product contracts.
-
-### ADR-005: Translation-first product differentiation
-**Decision:** Prioritize accurate participant-specific multilingual captions before expanding secondary AI features.  
-**Reason:** It is the strongest product differentiator and a prerequisite for trustworthy multilingual meeting intelligence.
+Neither is a problem on Render's free tier, which runs one instance. Both are
+recorded in `STATUS.md` so they are not discovered in production.

@@ -1,195 +1,242 @@
-# AuraClave — Database Design
+# AuraClave MongoDB schema
 
-## 1. Principles
+**Supersedes the PostgreSQL design previously in this file.** The 2.0 brief
+specifies MongoDB Atlas only, so the relational design is withdrawn rather than
+left to contradict the implementation.
 
-- PostgreSQL is the durable system of record.
-- Use UUID primary keys, UTC timestamps, foreign keys, unique constraints, and explicit status enums/check constraints.
-- Every tenant-owned record must have an `organization_id` or a provable relationship to one.
-- Enforce authorization in application services; row-level security (RLS) is defense-in-depth, not a replacement.
-- Use migrations with forward and rollback plans.
-- Store secrets as hashes or in a secret manager; never store raw invitation/reset tokens.
-- Keep large media objects in object storage, not PostgreSQL.
-- Store transcript and translation content only under explicit retention and consent policy.
+Source of truth: `backend/src/models/`. This document explains the shape and the
+reasoning; the models carry the constraints.
 
-## 2. Logical entity groups
+---
 
-### Identity and organizations
+## Collections
 
-| Table | Important columns | Constraints / notes |
-|---|---|---|
-| `users` | `id`, `email`, `display_name`, `avatar_url`, `status`, timestamps | Normalized unique email; status active/suspended/deleted |
-| `user_preferences` | `user_id`, `preferred_language`, `timezone`, `settings_json` | One-to-one with user |
-| `organizations` | `id`, `name`, `slug`, `plan_id`, `status` | Unique normalized slug |
-| `organization_members` | `id`, `organization_id`, `user_id`, `role_id`, `status` | Unique org/user pair |
-| `teams` | `id`, `organization_id`, `name` | Tenant-scoped |
-| `team_members` | `team_id`, `user_id`, `role` | Composite unique key |
-| `invitations` | `id`, `organization_id`, `email`, `role_id`, `token_hash`, `expires_at`, `accepted_at` | Store token hash only |
-| `roles` | `id`, `scope`, `key`, `name` | System and tenant role scopes |
-| `permissions` | `id`, `key`, `description` | Stable permission key |
-| `role_permissions` | `role_id`, `permission_id` | Composite primary key |
+22 collections. 19 were named in the brief; three deviations are explained at
+the end.
 
-### Meetings and admission
+### Identity
 
-| Table | Important columns | Constraints / notes |
-|---|---|---|
-| `meetings` | `id`, `organization_id`, `host_user_id`, `title`, `status`, `scheduled_at`, `started_at`, `ended_at` | Organization nullable only for explicitly supported personal meetings |
-| `meeting_settings` | `meeting_id`, `waiting_room_enabled`, `guest_policy`, `recording_policy`, `transcription_policy` | One row per meeting |
-| `meeting_members` | `id`, `meeting_id`, `user_id`, `role`, `joined_at`, `left_at` | Unique active membership policy; role server-owned |
-| `meeting_guests` | `id`, `meeting_id`, `display_name`, `email`, `invite_token_hash`, `status`, `expires_at` | Guest authorization is explicit and expiring |
-| `join_requests` | `id`, `meeting_id`, `user_id` or `guest_id`, `status`, `requested_at`, `decided_by`, `decided_at` | State transition audit |
-| `meeting_events` | `id`, `meeting_id`, `actor_id`, `event_type`, `payload_json`, `created_at` | Append-only event/audit trail; payload allowlisted |
-| `meeting_integrations` | `id`, `meeting_id`, `provider`, `external_id`, `status` | Provider identifiers |
+**`users`** — `email` (unique, lowercase, validated), `passwordHash`
+(`select: false`, so a stray `find()` cannot serialise hashes to a client),
+`fullName`, `avatarUrl`, `title`, `emailVerified`, `presence`, `isOnline`,
+`lastActiveAt`, `defaultWorkspace`, `disabledAt`.
+Indexes: unique `email`; text on `fullName` and `email`; `{ isOnline, lastActiveAt }`.
 
-### Speech and translation
+**`usersettings`** — one per user. Theme, language, timezone, notification
+toggles, meeting defaults, and `aiConsent` (`allowTranscription`,
+`allowSummaries`, `updatedAt`). The consent flags are checked before any speech
+is stored, and the timestamp records when consent was given.
 
-| Table | Important columns | Constraints / notes |
-|---|---|---|
-| `speech_sessions` | `id`, `meeting_id`, `speaker_user_id`, `provider`, `provider_session_id`, `status`, timestamps | No raw provider secrets |
-| `transcript_segments` | `id`, `meeting_id`, `speaker_user_id`, `sequence_number`, `source_language`, `text`, `start_time_ms`, `end_time_ms`, `status` | Unique meeting/speaker/sequence; status interim/final |
-| `translated_segments` | `id`, `transcript_segment_id`, `target_language`, `translated_text`, `provider`, `status`, `created_at` | Unique segment/target language/version policy |
-| `participant_languages` | `meeting_id`, `user_id`, `target_language`, `caption_mode` | One preference per participant/meeting |
-| `translation_glossaries` | `id`, `organization_id`, `name`, `created_by` | Tenant-scoped |
-| `glossary_terms` | `id`, `glossary_id`, `source_term`, `target_term`, `source_language`, `target_language` | Unique glossary/source/target pair |
-| `translation_feedback` | `id`, `translated_segment_id`, `user_id`, `rating`, `correction`, `created_at` | Feedback access limited to meeting participants |
+**`refreshtokens`** — `tokenHash` (SHA-256; the raw token is never stored),
+`replacedBy` for the rotation chain, `revokedAt`, `userAgent`, `ip`, `expiresAt`.
+TTL index on `expiresAt`, so expired sessions are removed by MongoDB with no
+cleanup job.
 
-### AI and workspace
+**`verificationtokens`** — email verification and password reset. Hashed,
+single-use, TTL-expiring. One live token per purpose per user.
 
-| Table | Important columns | Constraints / notes |
-|---|---|---|
-| `ai_jobs` | `id`, `meeting_id`, `job_type`, `status`, `provider`, `model`, `attempt_count`, `error_code` | Idempotency key; retry metadata |
-| `meeting_summaries` | `id`, `meeting_id`, `language`, `summary_json`, `provider`, `model`, `schema_version` | Versioned output |
-| `meeting_decisions` | `id`, `meeting_id`, `description`, `evidence_segment_ids` | Evidence references validated |
-| `action_items` | `id`, `meeting_id`, `description`, `owner_user_id`, `due_date`, `status`, `evidence_segment_ids` | Owner may be null when uncertain |
-| `meeting_questions` | `id`, `meeting_id`, `question`, `answer`, `source_segment_ids`, `created_by` | Authorized access only |
-| `workspace_documents` | `id`, `organization_id`, `owner_id`, `title`, `storage_key`, `status` | Object storage key, not public URL |
-| `workspace_notes` | `id`, `organization_id`, `meeting_id`, `author_id`, `content` | Access policy by tenant/meeting |
-| `tasks` | `id`, `organization_id`, `title`, `assignee_id`, `status`, `due_date` | Tenant-scoped |
-| `recordings` | `id`, `meeting_id`, `storage_key`, `recording_type`, `retention_until`, `status` | Encrypted object; consent and retention checks |
-| `exports` | `id`, `user_id`, `meeting_id`, `file_type`, `storage_key`, `expires_at`, `status` | Short-lived download links |
-| `notifications` | `id`, `user_id`, `type`, `status`, `payload_json`, timestamps | Avoid sensitive content in push payload |
+### Workspaces
 
-### Billing and compliance
+**`workspaces`** — `name`, `slug` (unique), `owner`, `settings`, `archivedAt`.
+Archive rather than delete: messages, meetings and transcripts stay
+recoverable.
 
-| Table | Important columns | Constraints / notes |
-|---|---|---|
-| `plans` | `id`, `key`, `name`, `billing_interval`, `status` | Plan catalogue |
-| `plan_entitlements` | `id`, `plan_id`, `feature_key`, `limit_value` | Unique plan/feature |
-| `subscriptions` | `id`, `organization_id`, `plan_id`, `provider`, `provider_subscription_id`, `status` | Unique provider subscription |
-| `usage_records` | `id`, `organization_id`, `meeting_id`, `metric`, `quantity`, `unit`, `occurred_at`, `idempotency_key` | Server-generated and deduplicated |
-| `usage_aggregates` | `id`, `organization_id`, `period_start`, `period_end`, `metric`, `total` | Unique org/period/metric |
-| `invoices` | `id`, `organization_id`, `provider_invoice_id`, `amount_minor`, `currency`, `status` | Amount in minor units |
-| `payment_events` | `id`, `provider`, `provider_event_id`, `event_type`, `processed_at` | Unique provider/event ID |
-| `audit_logs` | `id`, `organization_id`, `actor_id`, `action`, `resource_type`, `resource_id`, `metadata_json`, `created_at` | Append-only, restricted access |
-| `security_events` | `id`, `organization_id`, `user_id`, `event_type`, `severity`, `created_at` | Security monitoring |
-| `consent_records` | `id`, `meeting_id`, `user_id`, `consent_type`, `granted_at`, `revoked_at` | Immutable event history |
-| `retention_policies` | `id`, `organization_id`, `resource_type`, `retention_days`, `enabled` | Tenant policy bounded by legal/product minimums |
-| `data_deletion_jobs` | `id`, `user_id`, `organization_id`, `status`, `requested_at`, `completed_at` | Track downstream deletion |
+**`workspacemembers`** — `{ workspace, user }` unique, plus `role`, `invitedBy`,
+`joinedAt`.
 
-## 3. Important relationships
+> **Deviation 1.** The brief embedded membership in the workspace document.
+> "Which workspaces am I in?" is the most frequent authorisation query in the
+> app, and an embedded array would force a scan of every workspace document on
+> each request. A separate collection answers it from the `{ user, joinedAt }`
+> index and keeps membership unbounded in size.
 
-```mermaid
-erDiagram
-  ORGANIZATIONS ||--o{ ORGANIZATION_MEMBERS : contains
-  USERS ||--o{ ORGANIZATION_MEMBERS : joins
-  ORGANIZATIONS ||--o{ MEETINGS : owns
-  USERS ||--o{ MEETINGS : hosts
-  MEETINGS ||--o{ MEETING_MEMBERS : has
-  USERS ||--o{ MEETING_MEMBERS : attends
-  MEETINGS ||--o{ JOIN_REQUESTS : receives
-  MEETINGS ||--o{ TRANSCRIPT_SEGMENTS : records
-  TRANSCRIPT_SEGMENTS ||--o{ TRANSLATED_SEGMENTS : translates
-  MEETINGS ||--o{ AI_JOBS : processes
-  MEETINGS ||--o{ MEETING_SUMMARIES : summarizes
-  ORGANIZATIONS ||--o{ SUBSCRIPTIONS : subscribes
-  ORGANIZATIONS ||--o{ AUDIT_LOGS : audits
+**`workspaceinvitations`** — hashed token, invited `email`, `role`, `status`,
+`expiresAt`. A partial unique index on `{ workspace, email }` where
+`status: "pending"` means re-inviting updates the existing row instead of
+erroring.
+
+**`teams`** — `name` unique per workspace, `visibility`, and `members` as an
+embedded array. Teams are small by design (a squad, a department), so the
+embedded array is the cheaper read. Channels get their own membership
+collection because they are not bounded the same way.
+
+**`channels`** — `name` unique per workspace, lowercase and pattern-validated,
+`visibility`, optional `team`, `pinnedMessages`, `lastMessageAt`,
+`messageCount`.
+
+**`channelmembers`** — `{ channel, user }` unique, `role`, `lastReadAt`,
+`lastReadMessage`, `muted`. `lastReadAt` is what makes an unread count a range
+query instead of a scan of the messages collection.
+
+### Chat
+
+**`conversations`** — `type` (`direct` | `group`), and for a direct
+conversation a `directKey`: the two participant ids sorted and joined by `:`.
+
+> This is the one piece of denormalisation worth calling out. Without it,
+> finding or deduplicating a DM means an `$all` array query across every
+> conversation in the workspace. With it, a partial unique index on
+> `{ workspace, directKey }` makes it one indexed read **and** makes duplicate
+> DMs impossible at the database level rather than by convention.
+
+**`conversationmembers`** — `{ conversation, user }` unique, `lastReadAt`,
+`muted`, `leftAt`. Leaving is soft, so a departed member's messages stay
+attributable.
+
+**`messages`** — exactly one of `channel`, `conversation` or `meeting` is set,
+enforced by a `pre("validate")` hook. `body` (≤8000), `parentMessage` for a
+one-level thread with `replyCount` and `lastReplyAt` on the parent,
+`attachments`, `mentions`, `reactions`, `readBy`, `editedAt`, `deletedAt`,
+`deletedBy`, `systemEvent`.
+Indexes: `{ channel, createdAt: -1 }`, `{ conversation, createdAt: -1 }`,
+`{ meeting, createdAt: 1 }`, `{ parentMessage, createdAt: 1 }`,
+`{ mentions, createdAt: -1 }`, text on `body`.
+
+Deletion is soft: the row survives so thread structure and counts stay correct,
+while `body` and `attachments` are cleared.
+
+### Meetings
+
+**`meetings`** — `roomName` (unique, the join code), `host`, `coHosts`,
+`status`, `scheduledStart`/`scheduledEnd` with the organiser's IANA `timezone`,
+`actualStart`/`actualEnd`/`durationSeconds`, `invitees`, an `access` object
+(`openToAll`, `waitingRoomEnabled`, `locked`, `allowScreenShare`,
+`allowParticipantUnmute`, `requireWorkspaceMembership`), `recording`,
+`transcription`, `notes`, `reminderSentAt`.
+
+Storing the timezone alongside an absolute instant is what lets a reminder
+render in the organiser's own zone rather than the server's.
+
+**`meetingparticipants`** — `{ meeting, user }` unique, `role`,
+`admissionStatus`, `admissionDecidedBy`/`At`, a `sessions` array of
+`{ joinedAt, leftAt }`, `totalSecondsInMeeting`, `rsvp`.
+
+> This collection replaces the pre-2.0 in-process `Map`. Host identity and
+> waiting-room decisions used to vanish on restart and were wrong on any second
+> instance — a host who reconnected stopped being the host. The `sessions` array
+> also makes attendance honest for someone who drops and rejoins.
+
+**`meetingtranscripts`** — one per meeting. `segments` with `speaker`,
+`speakerLabel`, `text`, `startMs`/`endMs`, `language` and `source` (`live` |
+`whisper` | `manual`), plus a flattened `fullText` maintained on write and
+capped at 500 KB so the text index has one field to search and a long meeting
+cannot exhaust an M0 cluster.
+
+**`meetingsummaries`** — structured fields (`executiveSummary`,
+`discussionPoints`, `decisions`, `problems`, `suggestions`, `followUps`) plus
+`rawOutput` and `aiModel`. `rawOutput` is never overwritten by an edit, so a
+human correction does not erase what the model actually produced.
+
+**`meetingtaskproposals`** — AI-extracted action items awaiting review:
+`description`, `suggestedAssignee` (only when the transcript names someone
+unambiguously), `suggestedDueDate`, `suggestedPriority`, `sourceExcerpt`,
+`status`, `reviewedBy`, `createdTask`.
+
+> **Deviation 2.** The brief listed both `MeetingTasks` and `Tasks`. Rather than
+> two near-identical collections, this is the pre-approval staging area and
+> `tasks` holds real work. Nothing a model inferred can appear in anyone's task
+> list until a person approves it, which the brief also requires. Approval
+> creates the `Task` and links back here.
+
+### Work
+
+**`tasks`** — `title`, `status`, `priority`, `assignees`, `team`, `meeting`,
+`originProposal`, `source` (`manual` | `ai_meeting` | `ai_chat`), `dueDate`,
+`dueReminderSentAt`, `completedAt`/`completedBy`, embedded `comments`, `labels`,
+`position` for manual Kanban ordering. A `pre("save")` hook keeps `completedAt`
+honest in both directions so callers cannot forget it.
+
+**`notifications`** — `user`, `type`, `title`, `body`, `actor`, `link`,
+`entity`, `readAt`. TTL index drops them after 90 days: a notification is
+transient and should not grow forever.
+
+**`files`** (model `File`) — Cloudinary metadata only: `providerPublicId`,
+`url`, `secureUrl`, `thumbnailUrl`, `mimeType`, `size`, `kind`, plus the scope
+it was shared into (`channel` / `conversation` / `meeting` / `message`). Bytes
+live in Cloudinary; MongoDB never stores media.
+
+**`auditlogs`** — `action`, `actor`, `targetKind`/`targetId`, `metadata`, `ip`,
+`userAgent`. One-year TTL. Credentials and message bodies are never written
+here.
+
+> **Deviation 3.** The brief did not list a `RefreshToken` or
+> `VerificationToken` collection, but it did require secure refresh-token
+> handling and password-reset and email-verification workflows. These are what
+> those require: hashed, revocable, TTL-expiring records.
+
+---
+
+## Patterns used throughout
+
+**Hashed secrets, never raw.** Refresh tokens, verification tokens and
+invitation tokens are stored as SHA-256 hashes. A database leak hands out no
+live sessions and no usable invitations.
+
+**TTL indexes instead of cleanup jobs.** Expired sessions, tokens,
+notifications and audit rows are removed by MongoDB. There is no cron to forget
+to run.
+
+**Partial unique indexes for real-world uniqueness.** "One pending invitation
+per email per workspace" and "one direct conversation per pair" are database
+constraints, not application conventions.
+
+**Read marks on membership rows.** `lastReadAt` on `channelmembers` and
+`conversationmembers` turns an unread count into a bounded range query.
+
+**Soft delete where history matters.** Workspaces archive; messages and
+conversation membership soft-delete; files soft-delete before storage removal
+so a failed Cloudinary call cannot leave a reachable orphan.
+
+**Counters maintained on write.** `messageCount`, `replyCount`,
+`lastMessageAt`, `lastMessagePreview` and `totalSecondsInMeeting` are updated
+at write time, because recomputing them on read is what makes a list view slow.
+
+---
+
+## Index summary
+
+| Collection | Indexes |
+|---|---|
+| `users` | unique `email`; text `fullName,email`; `{isOnline,lastActiveAt}` |
+| `refreshtokens` | unique `tokenHash`; `user`; TTL `expiresAt` |
+| `verificationtokens` | `user`; `tokenHash`; TTL `expiresAt` |
+| `workspaces` | unique `slug`; `owner`; text `name,description` |
+| `workspacemembers` | unique `{workspace,user}`; `{user,joinedAt:-1}` |
+| `workspaceinvitations` | `workspace`; `tokenHash`; partial unique `{workspace,email}` where pending |
+| `teams` | unique `{workspace,name}`; `members`; text |
+| `channels` | unique `{workspace,name}`; `{workspace,lastMessageAt:-1}`; text |
+| `channelmembers` | unique `{channel,user}`; `{user,workspace}` |
+| `conversations` | partial unique `{workspace,directKey}`; `{workspace,lastMessageAt:-1}` |
+| `conversationmembers` | unique `{conversation,user}`; `{user,workspace}` |
+| `messages` | `{channel,createdAt:-1}`; `{conversation,createdAt:-1}`; `{meeting,createdAt}`; `{parentMessage,createdAt}`; `{mentions,createdAt:-1}`; text `body` |
+| `meetings` | unique `roomName`; `{host,scheduledStart:-1}`; `{invitees,scheduledStart:-1}`; `{workspace,status,scheduledStart:-1}`; text |
+| `meetingparticipants` | unique `{meeting,user}`; `{meeting,admissionStatus}`; `{user,createdAt:-1}` |
+| `meetingtranscripts` | unique `meeting`; `workspace`; text `fullText` |
+| `meetingsummaries` | `meeting`; `workspace`; text |
+| `meetingtaskproposals` | `meeting`; `workspace`; `status` |
+| `tasks` | `{workspace,status,position}`; `{assignees,status,dueDate}`; `{workspace,dueDate}`; `meeting`; text |
+| `notifications` | `{user,createdAt:-1}`; `{user,readAt}`; TTL 90d |
+| `files` | `{workspace,createdAt:-1}`; `{channel,createdAt:-1}`; `{conversation,createdAt:-1}`; text `name` |
+| `auditlogs` | `{workspace,createdAt:-1}`; `actor`; TTL 1y |
+
+Mongoose creates these on first connection. On a large existing collection,
+build them with `background: true` before deploying.
+
+---
+
+## Migration from the JSON store
+
+`backend/data/users.json` was the only pre-2.0 store, and it sat on Render's
+ephemeral filesystem — wiped on every deploy, which is why it holds almost
+nothing.
+
+```bash
+cd backend
+npm run migrate:users -- --dry-run   # report
+npm run migrate:users               # import
 ```
 
-## 4. State machines
-
-### Meeting lifecycle
-`scheduled → live → ended`  
-Additional terminal/exception states: `cancelled`, `failed`.
-
-Only authorized host/admin actions may start, end, or cancel a meeting. Lifecycle transitions must be transactional and idempotent.
-
-### Admission lifecycle
-`requested → admitted | rejected | expired | cancelled`
-
-A pending or rejected participant must not receive a LiveKit token. Re-admission after rejection requires a new authorized decision; stale client state cannot override the server.
-
-### Transcript lifecycle
-`interim → final`  
-Optional error state: `failed`.
-
-A final segment is immutable in sequence identity. Corrections should be stored as a separate revision or correction record, not silently overwrite the original evidence.
-
-### AI job lifecycle
-`queued → running → succeeded | failed | cancelled`
-
-Retries must use idempotency keys and bounded backoff. Permanent provider/schema errors should not retry indefinitely.
-
-## 5. Indexing and partitioning guidance
-
-Initial indexes:
-- `users(lower(email))` unique.
-- `organization_members(organization_id, user_id)` unique.
-- `meetings(organization_id, status, scheduled_at)`.
-- `meeting_members(meeting_id, user_id)`.
-- `join_requests(meeting_id, status, requested_at)`.
-- `transcript_segments(meeting_id, speaker_user_id, sequence_number)` unique.
-- `translated_segments(transcript_segment_id, target_language)` unique.
-- `ai_jobs(status, created_at)`.
-- `usage_records(organization_id, occurred_at, metric)`.
-- `audit_logs(organization_id, created_at)`.
-
-Do not partition prematurely. Measure transcript volume and retention first. If needed, partition high-volume transcript/event/usage tables by time or tenant-aware strategy while preserving FK and query semantics.
-
-## 6. Tenant isolation
-
-- Every query must be scoped using a verified tenant context.
-- Never accept `organization_id` from a client without checking membership and permissions.
-- Use composite constraints where they prevent cross-tenant references.
-- Consider PostgreSQL RLS policies for tenant-owned tables.
-- Use separate DB roles for migrations and runtime.
-- Test cross-tenant access with adversarial integration tests.
-- Ensure background jobs re-check tenant and resource authorization before processing or delivering results.
-
-## 7. Migration strategy from current persistence
-
-1. Inventory all reads/writes to `backend/data/users.json`, in-memory room maps, and any other local persistence.
-2. Define schema and migration scripts.
-3. Provision PostgreSQL in staging and configure backups.
-4. Build repositories behind interfaces while preserving current API contracts.
-5. Import users with stable IDs and password hashes; validate row counts and uniqueness.
-6. Introduce dual-read/controlled migration only if necessary; avoid uncontrolled dual-write.
-7. Migrate meeting and admission state with explicit lifecycle semantics.
-8. Run parity checks and security tests.
-9. Switch authoritative reads/writes to PostgreSQL.
-10. Retain a tested rollback/restore plan; remove legacy persistence only after verified cutover.
-
-Never log password hashes, raw invitation tokens, session tokens, transcript content, or recording URLs during migration.
-
-## 8. Data retention and deletion
-
-Define retention by data category:
-- Account/profile.
-- Meeting metadata.
-- Transcript and translations.
-- AI summaries/action items.
-- Recordings.
-- Exports.
-- Audit/security records.
-- Billing/tax records.
-
-Deletion must cover primary DB, object storage, derived exports, caches, search indexes, and queued jobs where applicable. Some legal/accounting records may require retention; document the basis and minimize retained personal content. Provide deletion job status and audit evidence.
-
-## 9. Open decisions before schema freeze
-
-- Is every meeting owned by an organization, or can users create personal meetings?
-- Which identity provider is authoritative?
-- Are guests email-based, anonymous, or both?
-- Which transcript retention defaults apply to Free/Business/Enterprise?
-- Is recording a separate consent from transcription?
-- Are captions stored by default or only when meeting policy permits?
-- Which payment providers are available for target merchant jurisdictions?
-- What is the expected transcript volume and retention window?
+bcrypt hashes carry over, so existing passwords keep working. Legacy ids were
+UUIDs and not valid ObjectIds, so MongoDB assigns new ones; nothing referenced
+the old ids. The script is idempotent — an email that already exists is skipped,
+never overwritten. Delete the JSON file afterwards; nothing reads it at runtime.
