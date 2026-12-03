@@ -9,7 +9,7 @@ import {
   type Participant,
   type RemoteTrack
 } from "livekit-client";
-import { getApiBase } from "./auth";
+import { meetingApi } from "../api/index.js";
 
 export type AuraRole = "host" | "presenter" | "audience";
 
@@ -44,11 +44,6 @@ export interface ChatMessage {
   text: string;
   time: string;
   isSelf: boolean;
-}
-
-function getApiUrl(path: string): string {
-  const base = getApiBase();
-  return base ? `${base}${path}` : path;
 }
 
 function participantPeerId(participant: Participant): string {
@@ -285,16 +280,12 @@ export function useAuraWeave({
 
     async function connect() {
       try {
-        const response = await fetch(getApiUrl("/api/livekit/token"), {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${localStorage.getItem("auraclave_auth_token") || ""}`
-          },
-          body: JSON.stringify({ roomName })
-        });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "Unable to connect to LiveKit.");
+        // /meetings/join decides admission and grants server-side, so the
+        // response may legitimately carry no token (waiting room).
+        const data = await meetingApi.join(roomName);
+        if (data.admission !== "admitted" || !data.token || !data.url) {
+          throw new Error("You have not been admitted to this meeting yet.");
+        }
 
         room
           .on(RoomEvent.TrackSubscribed, onTrackChanged)
@@ -340,17 +331,9 @@ export function useAuraWeave({
 
         const refreshToken = async () => {
           try {
-            const refreshResponse = await fetch(getApiUrl("/api/livekit/token"), {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${localStorage.getItem("auraclave_auth_token") || ""}`
-              },
-              body: JSON.stringify({ roomName })
-            });
-            const refreshed = await refreshResponse.json();
-            if (!refreshResponse.ok) {
-              throw new Error(refreshed.error || "Unable to refresh the meeting token.");
+            const refreshed = await meetingApi.join(roomName);
+            if (refreshed.admission !== "admitted" || !refreshed.token || !refreshed.url) {
+              throw new Error("Unable to refresh the meeting token.");
             }
 
             const microphoneEnabled = room.localParticipant.isMicrophoneEnabled;

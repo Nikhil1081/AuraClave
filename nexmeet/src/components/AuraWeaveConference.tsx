@@ -40,17 +40,20 @@ import LanguageSelector from "./LanguageSelector";
 import { useAuraWeave, type AuraWeavePeer } from "../lib/auraweave";
 import { useAuth } from "../contexts/AuthContext";
 import { useLanguage } from "../contexts/LanguageContext";
-import { getApiBase } from "../lib/auth";
+import { aiApi, meetingApi } from "../api/index.js";
 
 export default function AuraWeaveConference({
   roomName,
+  meetingId,
   isHost
 }: {
   roomName: string;
+  /** Needed for host moderation, which is scoped by meeting rather than room. */
+  meetingId: string;
   isHost: boolean;
 }) {
   const navigate = useNavigate();
-  const { user, session } = useAuth();
+  const { user } = useAuth();
   const { language, t, currentSpeechCode } = useLanguage();
 
   const [showShareModal, setShowShareModal] = useState(false);
@@ -123,8 +126,8 @@ export default function AuraWeaveConference({
     user: user
       ? {
           id: user.id,
-          name: user.user_metadata?.full_name || user.email || "You",
-          avatarUrl: user.user_metadata?.avatar_url || ""
+          name: user.fullName || user.email || "You",
+          avatarUrl: user.avatarUrl || ""
         }
       : null,
     isHost
@@ -253,7 +256,7 @@ export default function AuraWeaveConference({
       const text = (final || interim).trim();
       if (!text) return;
 
-      const speakerName = user?.user_metadata?.full_name || user?.email || "Speaker";
+      const speakerName = user?.fullName || user?.email || "Speaker";
       setCurrentCaption({ speaker: speakerName, text });
 
       if (captionTimeoutRef.current) clearTimeout(captionTimeoutRef.current);
@@ -418,25 +421,15 @@ export default function AuraWeaveConference({
       `Meeting in room ${roomName} with ${totalParticipants} participants.`;
 
     try {
-      const base = getApiBase();
-      const url = base ? `${base}/api/ai` : "/api/ai";
-      const token = localStorage.getItem("auraclave_auth_token") || "";
-
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({
-          text: notesText.slice(-20000),
-          task: "summarize",
-          language
-        })
+      const result = await aiApi.assist({
+        text: notesText.slice(-20000),
+        task: "summarize",
+        language
       });
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to generate AI notes.");
-      setAiSummary(data.result || "No notes generated.");
-    } catch (err: any) {
-      setAiError(err?.message || "Could not generate AI notes.");
+      setAiSummary(result.result || "No notes generated.");
+    } catch (err) {
+      // A 503 here means GROQ_API_KEY is not set; the message says so.
+      setAiError(err instanceof Error ? err.message : "Could not generate AI notes.");
     } finally {
       setAiLoading(false);
     }
@@ -472,25 +465,12 @@ export default function AuraWeaveConference({
     action: "mute" | "remove",
     peer: AuraWeavePeer
   ) => {
-    if (!isHost || !session?.access_token) return;
-    const base = getApiBase();
-    const path = `/api/room/${encodeURIComponent(roomName)}/moderation/${action}`;
+    if (!isHost || !meetingId) return;
     try {
-      const response = await fetch(base ? `${base}${path}` : path, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${session.access_token}`
-        },
-        body: JSON.stringify({
-          participantId: peer.peerId,
-          trackSid: peer.audioTrackSid
-        })
-      });
-      if (!response.ok) {
-        const data = await response.json().catch(() => null);
-        throw new Error(data?.error || `Unable to ${action} participant.`);
-      }
+      // peer.peerId is the LiveKit identity, which is the user's id. The server
+      // re-checks that the caller is really the host before acting.
+      if (action === "mute") await meetingApi.mute(meetingId, peer.peerId);
+      else await meetingApi.remove(meetingId, peer.peerId);
       setModerationError("");
     } catch (error) {
       setModerationError(error instanceof Error ? error.message : `Unable to ${action} participant.`);
@@ -503,8 +483,8 @@ export default function AuraWeaveConference({
     return `${m}:${s < 10 ? "0" : ""}${s}`;
   };
 
-  const myName = user?.user_metadata?.full_name || user?.email || "You";
-  const myAvatar = user?.user_metadata?.avatar_url || "";
+  const myName = user?.fullName || user?.email || "You";
+  const myAvatar = user?.avatarUrl || "";
   const myInitial = (myName.trim() || "U")[0].toUpperCase();
 
   const remotePeers = peers
@@ -620,7 +600,7 @@ export default function AuraWeaveConference({
           </div>
           {rtcError && <span className="meeting-connection-error" title={rtcError}>{rtcError}</span>}
 
-          {isHost && <HostAdmissionBanner roomName={roomName} />}
+          {isHost && <HostAdmissionBanner meetingId={meetingId} />}
 
           <button
             className={`meeting-share-pill ${quickCopied ? "copied" : ""}`}

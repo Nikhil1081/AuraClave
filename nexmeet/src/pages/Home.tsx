@@ -29,7 +29,7 @@ export default function Home() {
         <div className="nav-actions">
           <LanguageSelector />
           {user ? (
-            <Link className="button primary small-button" to="/dashboard">
+            <Link className="button primary small-button" to="/app">
               {t("nav_dashboard")} <ArrowRight size={16} />
             </Link>
           ) : (
@@ -92,7 +92,7 @@ export default function Home() {
           </div>
 
           <div className="hero-actions">
-            <Link className="button primary" to={user ? "/dashboard" : "/auth"}>
+            <Link className="button primary" to={user ? "/app" : "/auth"}>
               {t("hero_start")} <ArrowRight size={18} />
             </Link>
             <a className="button secondary" href="#demo">
@@ -271,7 +271,7 @@ export default function Home() {
             into the room.
           </h2>
         </div>
-        <Link className="button primary" to={user ? "/dashboard" : "/auth"}>
+        <Link className="button primary" to={user ? "/app" : "/auth"}>
           {t("nav_getstarted")} <ArrowRight size={18} />
         </Link>
       </section>

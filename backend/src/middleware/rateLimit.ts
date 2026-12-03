@@ -1,10 +1,17 @@
-import rateLimit, { type Options } from "express-rate-limit";
+import rateLimit, { ipKeyGenerator, type Options } from "express-rate-limit";
 import type { Request } from "express";
 import { env } from "../config/env.js";
 
-/** Per-user when signed in, per-IP otherwise, so one NAT cannot lock out a team. */
+/**
+ * Per-user when signed in, per-IP otherwise, so one NAT cannot lock out a team.
+ *
+ * ipKeyGenerator normalises an IPv6 address down to its /64 prefix. Using
+ * req.ip raw would let an IPv6 client pick a fresh address per request from
+ * the block it already has and bypass every limit here.
+ */
 function keyGenerator(req: Request): string {
-  return req.user ? `u:${String(req.user._id)}` : `ip:${req.ip ?? "unknown"}`;
+  if (req.user) return `u:${String(req.user._id)}`;
+  return `ip:${ipKeyGenerator(req.ip ?? "unknown")}`;
 }
 
 function build(options: Partial<Options> & { windowMs: number; limit: number }) {
