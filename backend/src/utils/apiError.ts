@@ -32,9 +32,14 @@ export class ApiError extends Error {
   static tooMany(message = "Too many requests. Please slow down.") {
     return new ApiError(429, message, { code: "rate_limited" });
   }
-  /** For an integration that is not configured — distinct from a crash. */
+  /**
+   * For an integration that is not configured — distinct from a crash.
+   * expose is forced on: the default for a 5xx is to hide the message, but
+   * this one carries the setup instructions the caller needs, and it leaks
+   * nothing internal.
+   */
   static unavailable(message: string, details?: unknown) {
-    return new ApiError(503, message, { code: "service_unavailable", details });
+    return new ApiError(503, message, { code: "service_unavailable", details, expose: true });
   }
   static internal(message = "Something went wrong on our side.") {
     return new ApiError(500, message, { code: "internal_error", expose: false });

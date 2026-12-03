@@ -41,7 +41,13 @@ function normalize(error: unknown): ApiError {
 export function errorHandler(error: unknown, req: Request, res: Response, _next: NextFunction) {
   const apiError = normalize(error);
 
-  if (apiError.status >= 500) {
+  if (apiError.code === "service_unavailable") {
+    logger.warn("Request hit an unconfigured integration", {
+      method: req.method,
+      path: req.originalUrl,
+      message: apiError.message
+    });
+  } else if (apiError.status >= 500) {
     logger.error("Unhandled request error", {
       method: req.method,
       path: req.originalUrl,

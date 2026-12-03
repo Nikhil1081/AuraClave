@@ -23,6 +23,8 @@ export interface ITask extends Document {
   originProposal?: Types.ObjectId;
   source: "manual" | "ai_meeting" | "ai_chat";
   dueDate?: Date;
+  /** Set once a due-soon reminder has gone out, so it is not sent twice. */
+  dueReminderSentAt?: Date;
   completedAt?: Date;
   completedBy?: Types.ObjectId;
   comments: ITaskComment[];
@@ -47,6 +49,7 @@ const taskSchema = new Schema<ITask>(
     originProposal: { type: Schema.Types.ObjectId, ref: "MeetingTaskProposal" },
     source: { type: String, enum: ["manual", "ai_meeting", "ai_chat"], default: "manual" },
     dueDate: { type: Date },
+    dueReminderSentAt: { type: Date },
     completedAt: { type: Date },
     completedBy: { type: Schema.Types.ObjectId, ref: "User" },
     comments: [

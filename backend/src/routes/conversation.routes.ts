@@ -13,11 +13,15 @@ import {
 import * as controller from "../controllers/conversation.controller.js";
 
 const router = Router();
-router.use(requireAuth);
 
-router.get("/workspaces/:workspaceId/conversations", requireWorkspaceRole("member"), asyncHandler(controller.list));
+// requireAuth is attached per route, not via router.use(): this router is
+// mounted at "/", so a router-level guard would intercept every unmatched
+// path under /api/v1 and answer 401 where a 404 belongs.
+
+router.get("/workspaces/:workspaceId/conversations", requireAuth, requireWorkspaceRole("member"), asyncHandler(controller.list));
 router.post(
   "/workspaces/:workspaceId/conversations",
+  requireAuth,
   requireWorkspaceRole("member"),
   writeLimiter,
   validate({ body: createConversationSchema }),
@@ -26,26 +30,31 @@ router.post(
 
 router.get(
   "/conversations/:conversationId",
+  requireAuth,
   validate({ params: idParam("conversationId") }),
   asyncHandler(controller.getOne)
 );
 router.patch(
   "/conversations/:conversationId",
+  requireAuth,
   validate({ params: idParam("conversationId"), body: updateConversationSchema }),
   asyncHandler(controller.update)
 );
 router.post(
   "/conversations/:conversationId/participants",
+  requireAuth,
   validate({ params: idParam("conversationId"), body: conversationMembersSchema }),
   asyncHandler(controller.addParticipants)
 );
 router.delete(
   "/conversations/:conversationId/participants/:userId",
+  requireAuth,
   validate({ params: idParam("userId") }),
   asyncHandler(controller.removeParticipant)
 );
 router.patch(
   "/conversations/:conversationId/mute",
+  requireAuth,
   validate({ params: idParam("conversationId") }),
   asyncHandler(controller.setMuted)
 );

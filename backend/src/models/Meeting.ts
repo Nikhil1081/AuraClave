@@ -43,6 +43,8 @@ export interface IMeeting extends Document {
   };
   notes?: string;
   isPersonalRoom: boolean;
+  /** Set once a start reminder has gone out, so it is not sent twice. */
+  reminderSentAt?: Date;
   cancelledAt?: Date;
   cancelledBy?: Types.ObjectId;
   createdAt: Date;
@@ -97,6 +99,7 @@ const meetingSchema = new Schema<IMeeting>(
     },
     notes: { type: String, default: "", maxlength: 20000 },
     isPersonalRoom: { type: Boolean, default: false },
+    reminderSentAt: { type: Date },
     cancelledAt: { type: Date },
     cancelledBy: { type: Schema.Types.ObjectId, ref: "User" }
   },

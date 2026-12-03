@@ -1,10 +1,16 @@
 {
-  "name": "auraclave-root",
-  "version": "1.0.0",
+  "name": "auraclave",
+  "version": "2.0.0",
   "private": true,
   "scripts": {
-    "install:backend": "npm --prefix backend install",
-    "build": "npm --prefix backend install && npm --prefix backend run build",
-    "start": "npm --prefix backend start"
-  }
+    "install:all": "npm --prefix backend install && npm --prefix nexmeet install",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix nexmeet run dev",
+    "build": "npm --prefix backend install --include=dev && npm --prefix backend run build",
+    "build:frontend": "npm --prefix nexmeet install && npm --prefix nexmeet run build",
+    "start": "npm --prefix backend start",
+    "test": "npm --prefix backend test",
+    "typecheck": "npm --prefix backend run typecheck && npm --prefix nexmeet run typecheck"
+  },
+  "description": "AuraClave 2.0 \u2014 AI-powered communication and collaboration platform"
 }
