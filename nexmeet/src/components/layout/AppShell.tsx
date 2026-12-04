@@ -29,7 +29,8 @@ import { useTheme } from "../../contexts/ThemeContext";
 import { meetingApi, notificationApi, type Notification } from "../../api/index.js";
 import { useSocketEvent } from "../../hooks/useSocketEvent.js";
 import { SOCKET_EVENTS, connectSocket } from "../../lib/socket.js";
-import { Alert, Avatar, EmptyState, Field, Modal, RelativeTime } from "../ui/index.js";
+import { Alert, Avatar, EmptyState, RelativeTime } from "../ui/index.js";
+import CreateWorkspaceModal from "./CreateWorkspaceModal.js";
 
 interface NavEntry {
   to: string;
@@ -57,9 +58,6 @@ export default function AppShell() {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [createOpen, setCreateOpen] = useState(false);
-  const [newWorkspaceName, setNewWorkspaceName] = useState("");
-  const [createError, setCreateError] = useState("");
-  const [creating, setCreating] = useState(false);
   const [startingMeeting, setStartingMeeting] = useState(false);
   const [meetingError, setMeetingError] = useState("");
 
@@ -168,25 +166,9 @@ export default function AppShell() {
     }
   }
 
-  async function submitWorkspace(event: React.FormEvent) {
-    event.preventDefault();
-    const name = newWorkspaceName.trim();
-    if (name.length < 2) {
-      setCreateError("Give the workspace a name of at least two characters.");
-      return;
-    }
-    setCreating(true);
-    setCreateError("");
-    try {
-      await create(name);
-      setCreateOpen(false);
-      setNewWorkspaceName("");
-      navigate("/app");
-    } catch (error) {
-      setCreateError(error instanceof Error ? error.message : "Could not create that workspace.");
-    } finally {
-      setCreating(false);
-    }
+  async function createWorkspace(name: string) {
+    await create(name);
+    navigate("/app");
   }
 
   async function openNotification(notification: Notification) {
@@ -423,35 +405,11 @@ export default function AppShell() {
         <Outlet />
       </div>
 
-      <Modal
+      <CreateWorkspaceModal
         open={createOpen}
-        title="Create a workspace"
         onClose={() => setCreateOpen(false)}
-        footer={
-          <>
-            <button type="button" className="ac-btn ac-btn-ghost" onClick={() => setCreateOpen(false)}>
-              Cancel
-            </button>
-            <button type="submit" form="create-workspace" className="ac-btn ac-btn-primary" disabled={creating}>
-              {creating ? "Creating…" : "Create workspace"}
-            </button>
-          </>
-        }
-      >
-        <form id="create-workspace" onSubmit={submitWorkspace} className="ac-col">
-          {createError && <Alert tone="danger">{createError}</Alert>}
-          <Field label="Workspace name" hint="You can rename it later. A #general channel is created for you.">
-            <input
-              className="ac-input"
-              value={newWorkspaceName}
-              onChange={(event) => setNewWorkspaceName(event.target.value)}
-              placeholder="Acme Engineering"
-              autoFocus
-              maxLength={80}
-            />
-          </Field>
-        </form>
-      </Modal>
+        onCreate={createWorkspace}
+      />
     </div>
   );
 }

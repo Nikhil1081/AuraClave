@@ -6,8 +6,6 @@ import {
   MessageSquarePlus,
   Pencil,
   Paperclip,
-  Send,
-  Smile,
   Trash2,
   Users
 } from "lucide-react";
@@ -27,6 +25,7 @@ import {
 import { useSocketEvent } from "../../hooks/useSocketEvent.js";
 import { SOCKET_EVENTS, emitTyping, joinRoom, leaveRoom, markRead } from "../../lib/socket.js";
 import { Alert, Avatar, EmptyState, LoadingBlock, Modal, RelativeTime, formatBytes } from "../../components/ui/index.js";
+import MessageComposer from "../../components/MessageComposer.js";
 
 type Target = { kind: "channel"; id: string; name: string } | { kind: "conversation"; id: string; name: string };
 
@@ -48,7 +47,6 @@ export default function ChatPage() {
   const [channels, setChannels] = useState<Channel[]>([]);
   const [target, setTarget] = useState<Target | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
-  const [draft, setDraft] = useState("");
   const [loadingList, setLoadingList] = useState(true);
   const [loadingThread, setLoadingThread] = useState(false);
   const [sending, setSending] = useState(false);
@@ -62,8 +60,6 @@ export default function ChatPage() {
   const [uploading, setUploading] = useState(false);
 
   const bottomRef = useRef<HTMLDivElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const typingTimer = useRef<number | null>(null);
 
   const loadSidebar = useCallback(async () => {
     if (!current) {
@@ -196,22 +192,8 @@ export default function ChatPage() {
     }
   );
 
-  function onDraftChange(value: string) {
-    setDraft(value);
+  async function send(body: string) {
     if (!target) return;
-    emitTyping(target.kind, target.id, true);
-    if (typingTimer.current) window.clearTimeout(typingTimer.current);
-    typingTimer.current = window.setTimeout(() => {
-      if (target) emitTyping(target.kind, target.id, false);
-    }, 2000);
-  }
-
-  async function send(event: React.FormEvent) {
-    event.preventDefault();
-    const body = draft.trim();
-    if (!body || !target || sending) return;
-
-    setSending(true);
     setError("");
     try {
       const message =
@@ -221,17 +203,15 @@ export default function ChatPage() {
 
       // The socket echo is filtered by id, so adding it here is not a duplicate.
       setMessages((existing) => (existing.some((item) => item.id === message.id) ? existing : [...existing, message]));
-      setDraft("");
-      emitTyping(target.kind, target.id, false);
       void loadSidebar();
     } catch (sendError) {
       setError(sendError instanceof Error ? sendError.message : "Could not send that message.");
-    } finally {
-      setSending(false);
+      // Rethrown so the composer can put the text back in the box.
+      throw sendError;
     }
   }
 
-  async function attach(file: File) {
+  async function attach(file: File, body: string) {
     if (!current || !target) return;
     setUploading(true);
     setError("");
@@ -241,15 +221,13 @@ export default function ChatPage() {
       );
       const message =
         target.kind === "channel"
-          ? await messageApi.sendToChannel(target.id, { body: draft.trim(), attachments: [{ fileId: asset.id }] })
-          : await messageApi.sendToConversation(target.id, { body: draft.trim(), attachments: [{ fileId: asset.id }] });
+          ? await messageApi.sendToChannel(target.id, { body, attachments: [{ fileId: asset.id }] })
+          : await messageApi.sendToConversation(target.id, { body, attachments: [{ fileId: asset.id }] });
       setMessages((existing) => [...existing, message]);
-      setDraft("");
     } catch (uploadError) {
       setError(uploadError instanceof Error ? uploadError.message : "Could not attach that file.");
     } finally {
       setUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
     }
   }
 
@@ -575,46 +553,14 @@ export default function ChatPage() {
                     ? `${typingNames.length} people are typing…`
                     : ""}
               </div>
-              <form className="ac-composer-row" onSubmit={send}>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  hidden
-                  onChange={(event) => {
-                    const file = event.target.files?.[0];
-                    if (file) void attach(file);
-                  }}
-                />
-                <button
-                  type="button"
-                  className="ac-icon-btn"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={uploading}
-                  aria-label="Attach a file"
-                  title="Attach a file"
-                >
-                  <Paperclip size={17} />
-                </button>
-                <textarea
-                  className="ac-textarea"
-                  style={{ minHeight: 44, maxHeight: 160 }}
-                  rows={1}
-                  value={draft}
-                  onChange={(event) => onDraftChange(event.target.value)}
-                  onKeyDown={(event) => {
-                    // Enter sends; Shift+Enter makes a new line.
-                    if (event.key === "Enter" && !event.shiftKey) {
-                      event.preventDefault();
-                      void send(event as unknown as React.FormEvent);
-                    }
-                  }}
-                  placeholder={target.kind === "channel" ? `Message #${target.name}` : `Message ${target.name}`}
-                  aria-label="Message"
-                />
-                <button type="submit" className="ac-btn ac-btn-primary" disabled={!draft.trim() || sending}>
-                  <Send size={15} />
-                </button>
-              </form>
+              <MessageComposer
+                placeholder={target.kind === "channel" ? `Message #${target.name}` : `Message ${target.name}`}
+                sending={sending}
+                uploading={uploading}
+                onSend={send}
+                onTyping={(typing) => emitTyping(target.kind, target.id, typing)}
+                onAttach={attach}
+              />
               {uploading && <span className="ac-small ac-dim">Uploading…</span>}
             </div>
           </>
