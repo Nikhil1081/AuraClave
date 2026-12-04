@@ -395,11 +395,23 @@
   color: #fff !important;
 }
 
-.meeting-controls-wrap.compact-mode .control-btn.leave-btn {
+/* The host's "end for everyone" sits next to Leave. It is outlined rather than
+   filled so the destructive one of the two is not the one the eye lands on
+   first, and so a host reaching for Leave does not hit it by mistake. */
+.control-btn.end-btn {
+  border-radius: 22px !important;
+  background: transparent !important;
+  border: 1px solid #ea4335 !important;
+  color: #ea4335 !important;
+}
+
+.meeting-controls-wrap.compact-mode .control-btn.leave-btn,
+.meeting-controls-wrap.compact-mode .control-btn.end-btn {
   width: 58px;
 }
 
-.meeting-controls-wrap.large-mode .control-btn.leave-btn {
+.meeting-controls-wrap.large-mode .control-btn.leave-btn,
+.meeting-controls-wrap.large-mode .control-btn.end-btn {
   width: 76px;
   height: 56px !important;
 }
@@ -2943,6 +2955,17 @@
 
 .control-btn.leave-btn:hover {
   background: #b91c1c;
+}
+
+.control-btn.end-btn {
+  background: transparent;
+  border-color: #ef4444;
+  color: #f87171;
+}
+
+.control-btn.end-btn:hover {
+  background: #dc2626;
+  color: #ffffff;
 }
 
 .recording-pulse {

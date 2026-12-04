@@ -31,7 +31,8 @@ import {
   WifiOff,
   ChevronDown,
   ChevronUp,
-  Edit2
+  Edit2,
+  CircleSlash
 } from "lucide-react";
 import Brand from "./Brand";
 import ShareMeetingModal from "./ShareMeetingModal";
@@ -41,6 +42,9 @@ import { useAuraWeave, type AuraWeavePeer } from "../lib/auraweave";
 import { useAuth } from "../contexts/AuthContext";
 import { useLanguage } from "../contexts/LanguageContext";
 import { aiApi, meetingApi } from "../api/index.js";
+import { Modal } from "./ui/index.js";
+import { useSocketEvent } from "../hooks/useSocketEvent.js";
+import { SOCKET_EVENTS } from "../lib/socket.js";
 
 export default function AuraWeaveConference({
   roomName,
@@ -61,6 +65,11 @@ export default function AuraWeaveConference({
   const [layoutMode, setLayoutMode] = useState<"gallery" | "focus" | "speaker" | "pip">("gallery");
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [moderationError, setModerationError] = useState("");
+  const [confirmEnd, setConfirmEnd] = useState(false);
+  const [ending, setEnding] = useState(false);
+  const [endError, setEndError] = useState("");
+  /** Set when the host ends the meeting, so everyone sees why the room closed. */
+  const [endedByHost, setEndedByHost] = useState(false);
   const meetingPageRef = useRef<HTMLDivElement>(null);
 
   // Custom Meeting Name State
@@ -457,9 +466,51 @@ export default function AuraWeaveConference({
     URL.revokeObjectURL(url);
   };
 
+  /**
+   * Leaving: this person goes, the meeting carries on for everyone else.
+   *
+   * The server call closes their attendance session — it computes `leftAt` and
+   * their time in the meeting — so it has to happen even though we navigate
+   * away immediately. It is not awaited, because a slow or failed request must
+   * not trap someone in a room they asked to leave; `keepalive` is not
+   * available here, so the request is simply left in flight.
+   */
   const handleLeave = () => {
-    navigate("/dashboard");
+    if (meetingId) void meetingApi.leave(meetingId).catch(() => {});
+    navigate("/app/meetings");
   };
+
+  /**
+   * Ending: the host closes the room for everyone.
+   *
+   * The server checks host identity again, marks the meeting ended, closes out
+   * every open attendance session and deletes the LiveKit room, which
+   * disconnects the other participants. Confirmed first, since it cannot be
+   * undone and it affects other people.
+   */
+  const endForEveryone = async () => {
+    if (!meetingId || ending) return;
+    setEnding(true);
+    setEndError("");
+    try {
+      await meetingApi.end(meetingId);
+      navigate("/app/history");
+    } catch (error) {
+      setEndError(error instanceof Error ? error.message : "Could not end the meeting.");
+      setEnding(false);
+    }
+  };
+
+  // The server broadcasts this to the meeting room when it ends, so someone who
+  // is not the host learns the room closed deliberately rather than watching the
+  // video freeze and wondering whether their connection dropped.
+  useSocketEvent<{ meetingId: string; status?: string }>(SOCKET_EVENTS.MEETING_UPDATED, (payload) => {
+    if (payload.meetingId !== meetingId || payload.status !== "ended") return;
+    // The host is already being navigated to the history page by their own
+    // action; this notice is for the people on the receiving end of it.
+    if (isHost) return;
+    setEndedByHost(true);
+  });
 
   const moderateParticipant = async (
     action: "mute" | "remove",
@@ -1099,24 +1150,81 @@ export default function AuraWeaveConference({
 
             <div className="controls-divider" />
 
-            {/* Group 3: Leave Room */}
+            {/* Group 3: Leave, and for the host, end for everyone */}
             <div className="controls-group">
               <button
                 type="button"
                 className="control-btn leave-btn"
                 onClick={handleLeave}
-                title="Leave meeting"
+                title="Leave the meeting — it carries on without you"
                 aria-label="Leave meeting"
               >
                 <PhoneOff size={isCompactToolbar ? 19 : 20} />
                 <span className="btn-label">Leave</span>
               </button>
+
+              {isHost && (
+                <button
+                  type="button"
+                  className="control-btn end-btn"
+                  onClick={() => setConfirmEnd(true)}
+                  title="End the meeting for everyone"
+                  aria-label="End meeting for everyone"
+                >
+                  <CircleSlash size={isCompactToolbar ? 19 : 20} />
+                  <span className="btn-label">End</span>
+                </button>
+              )}
             </div>
           </div>
         )}
       </footer>
 
       {/* Share Modal */}
+      <Modal
+        open={confirmEnd}
+        title="End this meeting for everyone?"
+        onClose={() => setConfirmEnd(false)}
+        footer={
+          <>
+            <button type="button" className="ac-btn ac-btn-ghost" onClick={() => setConfirmEnd(false)} disabled={ending}>
+              Cancel
+            </button>
+            <button type="button" className="ac-btn ac-btn-danger" onClick={() => void endForEveryone()} disabled={ending}>
+              {ending ? "Ending…" : "End for everyone"}
+            </button>
+          </>
+        }
+      >
+        <p className="ac-muted" style={{ margin: 0, lineHeight: 1.65 }}>
+          Everyone still in the room will be disconnected and the meeting will be marked as ended. Any transcript and
+          AI notes already captured are kept, and the meeting stays in your history.
+        </p>
+        <p className="ac-small ac-dim" style={{ margin: 0 }}>
+          To step out without closing the room for everyone else, use Leave instead.
+        </p>
+        {endError && (
+          <p className="ac-small" style={{ color: "var(--ac-danger)", margin: 0 }}>
+            {endError}
+          </p>
+        )}
+      </Modal>
+
+      <Modal
+        open={endedByHost}
+        title="This meeting has ended"
+        onClose={() => navigate("/app/meetings")}
+        footer={
+          <button type="button" className="ac-btn ac-btn-primary" onClick={() => navigate("/app/meetings")}>
+            Back to meetings
+          </button>
+        }
+      >
+        <p className="ac-muted" style={{ margin: 0, lineHeight: 1.65 }}>
+          The host ended the meeting, so the room is closed. Anything captured during it is in your meeting history.
+        </p>
+      </Modal>
+
       <ShareMeetingModal
         isOpen={showShareModal}
         onClose={() => setShowShareModal(false)}

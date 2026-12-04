@@ -179,7 +179,19 @@ with a test are marked.
     composer: `sending` was computed but no longer set, so a double click could
     send twice.
 
-21. **Per-keystroke re-renders of whole lists.** The same defect as the reported
+21. **The host had no way to end a meeting, and nobody's departure was ever
+    recorded.** The room offered only Leave. `POST /meetings/:id/end` and
+    `meetingApi.end` both already existed and the component already knew
+    whether the viewer could moderate — only the control was missing. Added, as
+    an outlined button beside Leave so the destructive one is not the one the
+    eye lands on first, behind a confirmation. Separately, `meetingApi.leave`
+    was never called from anywhere, so `recordLeave` never ran: `leftAt` and
+    `totalSecondsInMeeting` stayed empty and the attendance report showed
+    everyone as still in the meeting. Leave now calls it. Participants are also
+    told when a host closes the room, from the `meeting:updated` broadcast the
+    server was already sending, rather than watching the video freeze.
+
+22. **Per-keystroke re-renders of whole lists.** The same defect as the reported
     workspace-name lag, in every remaining form: the Tasks, Teams, Channels,
     Meetings and invite modals, the task comment box, the message edit box, the
     assistant question box, and the search and file filters all held their draft
