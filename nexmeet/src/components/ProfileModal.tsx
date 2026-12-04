@@ -13,8 +13,8 @@ const PRESET_AVATARS = [
 
 export default function ProfileModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const { user, updateProfile } = useAuth();
-  const [fullName, setFullName] = useState(user?.user_metadata?.full_name || "");
-  const [avatarUrl, setAvatarUrl] = useState(user?.user_metadata?.avatar_url || "");
+  const [fullName, setFullName] = useState(user?.fullName || "");
+  const [avatarUrl, setAvatarUrl] = useState(user?.avatarUrl || "");
   const [saving, setSaving] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState("");
@@ -80,7 +80,7 @@ export default function ProfileModal({ isOpen, onClose }: { isOpen: boolean; onC
     setError("");
     setSaving(true);
     try {
-      await updateProfile(fullName, avatarUrl);
+      await updateProfile({ fullName, avatarUrl });
       setSuccess(true);
       setTimeout(() => {
         setSuccess(false);

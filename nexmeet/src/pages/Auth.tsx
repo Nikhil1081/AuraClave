@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Eye, EyeOff, LockKeyhole, Mail, UserRound } from "lucide-react";
 import Brand from "../components/Brand";
-import { auth } from "../lib/auth";
+import { useAuth } from "../contexts/AuthContext";
 
 export default function Auth() {
   const [mode, setMode] = useState<"login" | "signup">("login");
@@ -13,6 +13,10 @@ export default function Auth() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const navigate = useNavigate();
+  const location = useLocation();
+  const { signIn, signUp } = useAuth();
+  // Protected stashes where the user was headed, so sign-in returns them there.
+  const destination = (location.state as { from?: string } | null)?.from ?? "/app";
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -21,11 +25,11 @@ export default function Auth() {
 
     try {
       if (mode === "signup") {
-        await auth.signUp(email, password, name);
-        navigate("/dashboard");
+        await signUp({ email, password, fullName: name });
+        navigate(destination, { replace: true });
       } else {
-        await auth.signIn(email, password);
-        navigate("/dashboard");
+        await signIn(email, password);
+        navigate(destination, { replace: true });
       }
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "Authentication failed.");

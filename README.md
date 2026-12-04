@@ -1,223 +1,166 @@
-<div align="center">
+# AuraClave 2.0
 
-  <img src="nexmeet/public/assets/app-icon-256.png" alt="AuraClave Logo" width="105" style="border-radius: 26px; box-shadow: 0 12px 35px rgba(139, 92, 246, 0.45);" />
+**Your workspace. Your conversations. Your intelligence.**
 
-  # 🌟 AuraClave
-  ### The AI-Powered, Seamless Video Meeting Platform for Everyone
-  *Zero hassle • Real-time video • Multilingual live subtitles • Sub-second AI notes • Custom rooms*
-
-  [![Live Demo](https://img.shields.io/badge/Live_Demo-auraclave--app--1081.web.app-7c3aed?style=for-the-badge&logo=firebase&logoColor=white)](https://auraclave-app-1081.web.app)
-  [![AuraWeave RTC](https://img.shields.io/badge/AuraWeave_RTC™-LiveKit_SFU-00c853?style=for-the-badge&logo=webrtc&logoColor=white)](#)
-  [![React 19](https://img.shields.io/badge/React_19-Vite_7-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)](https://react.dev/)
-  [![Groq AI](https://img.shields.io/badge/Groq_AI-GPT--OSS--120B-f97316?style=for-the-badge&logo=fastapi&logoColor=white)](https://groq.com/)
-  [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
-
-  <p align="center">
-    <a href="#-about-auraclave">About</a> •
-    <a href="#-key-features">Features</a> •
-    <a href="#-interactive-responsive-toolbar">Toolbar Controls</a> •
-    <a href="#-quick-start-run-locally">Quick Start</a> •
-    <a href="#-architecture">Architecture</a> •
-    <a href="#-privacy--security">Privacy</a>
-  </p>
-
-</div>
+An AI-powered communication and collaboration platform: real-time chat,
+workspaces and teams, video meetings, and AI that works from what was actually
+said in them.
 
 ---
 
-## 📖 About AuraClave
+## Status
 
-**AuraClave** is a modern, lightweight, browser-based video meeting experience built to make digital communication accessible, smart, and delightfully simple for everyone — students, remote teams, teachers, and creators.
+Working and type-clean. Five features are complete in code but need a
+credential you hold before they can run, and 66 integration tests are written
+but have never been executed.
 
-Traditional conferencing apps often suffer from clunky downloads, restrictive 40-minute paywalls, steep subscription costs, and privacy concerns with cloud video storage. **AuraClave changes that**:
-
-- 🚀 **Zero Downloads**: Open your meeting link directly in Chrome, Edge, Safari, Brave, or Firefox. No installer, no clutter.
-- 🎯 **No Artificial Time Caps**: Jump in, brainstorm, and collaborate without an arbitrary timer cutting you off.
-- 🔒 **100% Private Local Recordings**: Record your meetings right into your browser with instant `.webm` downloads. Nothing is uploaded or stored on third-party recording servers.
-- 🤖 **Executive AI Notes in Half a Second**: Powered by Groq ultra-fast inference, convert discussions into clean, actionable executive minutes at the touch of a button.
-- 🇮🇳 **Live Subtitles in 11 Indian Languages**: Real-time closed captions across English, Hindi, Tamil, Telugu, Kannada, Malayalam, Marathi, Bengali, Gujarati, Punjabi, and Odia.
-- 🎛️ **Adaptive Control Surface**: Responsive meeting toolbar that seamlessly transitions between desktop large labels and compact icon-only rows with one-click collapse/expand handles.
+**[`docs/STATUS.md`](./docs/STATUS.md) has the honest picture** — the
+acceptance-criteria checklist, the eleven bugs found and fixed in the existing
+code, what is not implemented, and what to do next in order. Read it before
+deploying.
 
 ---
 
-## ✨ Key Features
+## What it does
 
-### 🎛️ 1. Interactive & Responsive Meeting Control Toolbar
-- **Desktop Large Mode by Default**: Clearly labeled vertical buttons (*Mute, Camera, Share, Layout, Captions, Record, Chat, AI Notes, Leave*) with high-contrast accessibility.
-- **Auto-Switching Compact Mode**: Automatically adapts to compact icon-only circular buttons when screen width is constrained, keeping the toolbar in a single sleek horizontal row without breaking or wrapping.
-- **Manual Collapse & Expand**: Features an intuitive top-center arrow handle (`⌄`) to hide the toolbar completely for distraction-free presentations, leaving a discreet restoration pill (`⌃`).
+**Communication** — direct and group messages, public and private channels,
+threads, reactions, read receipts, typing indicators, mentions, file
+attachments, and search that respects who can see what.
 
-### 🏷️ 2. Customizable Meeting Names
-- Start personalized meetings straight from your dashboard (e.g., *"Nikhil's Sprint Review"* or *"Design Sync"*).
-- Hosts can click and edit the room title live inside the meeting header anytime.
+**Workspaces** — four roles (owner, admin, member, guest) enforced server-side,
+email invitations, teams, ownership transfer, member management.
 
-### 📝 3. Instant AI Meeting Minutes (Powered by Groq)
-- One-click **"AI Notes"** synthesizes speech transcripts and chat conversations into structured executive summaries:
-  - 🗓️ **Meeting Context & Purpose**
-  - 📌 **Executive Overview**
-  - 💡 **Key Decisions & Takeaways**
-  - 🚀 **Action Items & Owners**
+**Meetings** — instant and scheduled, timezone-aware, LiveKit WebRTC with
+screen sharing, waiting room, host moderation, attendance tracking, live
+captions in eleven languages.
 
-### 🌐 4. Multilingual Live Subtitles (11 Languages)
-- Real-time speech recognition streams closed captions across **English, Hindi (हिंदी), Telugu (తెలుగు), Tamil (தமிழ்), Kannada (ಕನ್ನಡ), Malayalam (മലയാളം), Marathi (मराठी), Bengali (বাংলা), Gujarati (ગુજરાતી), Punjabi (ਪੰਜਾਬੀ), and Odia (ଓଡ଼ିଆ)**.
+**AI** — meeting transcription, summaries, action-item extraction, and an
+assistant you can ask about your meetings. Three things it will not do: invent
+a speaker, a decision, an owner or a date; read a meeting you have no access
+to; or put a task in your queue without a person approving it first. When the
+transcripts do not answer a question, it says so.
 
-### 🖥️ 5. Independent Screen Sharing & Layouts
-- Share presentations, slides, coding editors, or browser tabs independently of whether your webcam is on or off.
-- Supports Gallery Grid, Focus Mode, Speaker Spotlight, and Picture-in-Picture.
-
-### 🔴 6. Zero-Cost Client-Side Recording
-- Records both video streams and combined microphone/speaker audio directly inside your browser.
-- Instant download upon stopping — eliminates recording storage fees and guarantees absolute confidentiality.
-
-### 🚪 7. Waiting Room & Host Admission Control
-- Toggle between **"Open to All"** and **"Require Host Approval"** (knocking queue) to protect meetings from unwanted drop-ins.
+**Work** — tasks with a Kanban board, comments, due dates and reminders;
+calendar; files; notifications with per-type preferences; admin usage and an
+audit trail.
 
 ---
 
-## 📊 How AuraClave Compares
+## Quick start
 
-| Feature | 🌟 **AuraClave** | 🟦 **Zoom / Webex** | 🟩 **Google Meet / Teams** |
-| :--- | :--- | :--- | :--- |
-| **Setup Required** | **None** (100% Web-based) | Heavy desktop client download | Account/Suite setup |
-| **Meeting Names** | **Customizable** anytime | Fixed / auto IDs | Calendar-bound |
-| **Time Restrictions** | **No platform timer** | 40-minute limit on free tier | 60-minute limit on free tier |
-| **AI Meeting Minutes** | **Included** (Sub-second Groq AI) | Paid Add-on ($15+/mo) | Copilot / Gemini ($20–30/user/mo) |
-| **Live Subtitles** | **11 Indian Languages + English** | English standard | English + limited tiers |
-| **Recording Privacy** | **100% Local Download** | Cloud server storage with caps | Cloud drive quota consumption |
-| **Media Engine** | **LiveKit SFU** (Scalable & Secure) | Proprietary cloud | Proprietary cloud |
-
----
-
-## 🏗️ Architecture
-
-```mermaid
-flowchart TD
-    subgraph ClientLayer ["Frontend: Web Client (React 19 + Vite + Tailwind)"]
-        UI["Responsive Toolbar & Layout Engine"]
-        MediaRec["In-Browser MediaRecorder (Local .webm)"]
-        Speech["Multilingual Web Speech Subtitle Engine"]
-        AuraClient["LiveKit SFU WebRTC Media Mesh"]
-    end
-
-    subgraph ServerLayer ["Backend API: Express & Node.js (Render)"]
-        TokenAuth["LiveKit Token Generator & Access Gate"]
-        UserDB["Auth & User DB (bcrypt + JWT)"]
-        RoomMgr["Waiting Room & Host Knock Approver"]
-    end
-
-    subgraph SFULayer ["Media Infrastructure: LiveKit"]
-        SFU["LiveKit SFU Media Server"]
-    end
-
-    subgraph AILayer ["AI Intelligence: Groq Cloud"]
-        Groq["Groq Cloud Inference (gpt-oss-120b)"]
-    end
-
-    UI --> AuraClient
-    UI --> Speech
-    UI --> MediaRec
-
-    AuraClient <==>|"WebRTC Encrypted Audio/Video"| SFU
-    AuraClient -->|"Fetch Secure Session Token"| TokenAuth
-    UI -->|"Auth & Room Management"| UserDB
-    UI -->|"Host Knocking & Admission"| RoomMgr
-    UI -->|"Generate Instant Minutes"| Groq
-```
-
----
-
-## 🚀 Quick Start (Run Locally)
-
-### Prerequisites
-- [Node.js](https://nodejs.org/) (v18 or higher)
-- Free [Groq API Key](https://console.groq.com/) for AI Meeting Summaries
-- A LiveKit Cloud project or self-hosted LiveKit instance
-
-### 1. Clone the Repository
 ```bash
 git clone https://github.com/Nikhil1081/AuraClave.git
-cd AuraClave_Project
+cd AuraClave
+npm run install:all
+
+cp backend/.env.example backend/.env
+cp nexmeet/.env.example nexmeet/.env
 ```
 
-### 2. Configure & Run Backend
+Set three values in `backend/.env`:
+
 ```bash
-cd backend
-npm install
+MONGODB_URI=mongodb+srv://...     # a free Atlas M0 cluster
+JWT_SECRET=                        # node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+JWT_REFRESH_SECRET=                # run it again, use a different value
 ```
 
-Create a `.env` file in `backend/`:
-```env
-PORT=5000
-JWT_SECRET=your_jwt_secret_here
-GROQ_API_KEY=your_groq_api_key_here
-GROQ_MODEL=openai/gpt-oss-120b
-LIVEKIT_URL=wss://your-livekit-server.com
-LIVEKIT_API_KEY=your_livekit_api_key
-LIVEKIT_API_SECRET=your_livekit_api_secret
-```
-
-Start the API:
 ```bash
-npm run dev
+npm run dev:backend     # :5000
+npm run dev:frontend    # :5173
 ```
 
-### 3. Configure & Run Frontend
-In another terminal:
+Then `curl http://localhost:5000/health`. `"degraded"` is correct on a fresh
+setup: the database is connected and the optional integrations are not
+configured yet.
+
+**[`docs/deployment/SETUP.md`](./docs/deployment/SETUP.md)** covers Atlas, every
+integration, Render, Vercel and troubleshooting.
+
+---
+
+## Stack
+
+| | |
+|---|---|
+| Frontend | React 19, TypeScript, Vite, React Router, Socket.IO client, LiveKit client |
+| Backend | Node 20+, Express, TypeScript, Mongoose, Socket.IO, zod, helmet |
+| Database | MongoDB Atlas — 22 collections |
+| Meetings | LiveKit Cloud (WebRTC SFU) |
+| AI | Groq — Llama for language, Whisper for transcription |
+| Files | Cloudinary |
+| Deployment | Render (API) + Vercel or similar (frontend) |
+
+Every integration is optional. Without one, its endpoints return 503 naming the
+variables to set, and the UI says so rather than offering a control that fails.
+
+---
+
+## Repository layout
+
+```
+backend/           Express API — 126 endpoints, 22 models, 138 tests
+nexmeet/           React frontend — 13-section shell + the meeting room
+mobile/            Expo apps — NOT updated for 2.0, see STATUS.md
+docs/              Architecture, API, deployment, testing, security
+```
+
+---
+
+## Documentation
+
+| | |
+|---|---|
+| [Status and limitations](./docs/STATUS.md) | **Start here** |
+| [Setup and deployment](./docs/deployment/SETUP.md) | Local, Atlas, integrations, Render, Vercel |
+| [REST API](./docs/api/REST_API.md) | All 126 endpoints |
+| [Socket events](./docs/api/SOCKET_EVENTS.md) | All 24 real-time events |
+| [Database design](./docs/architecture/DATABASE_DESIGN.md) | 22 collections, every index, the reasoning |
+| [Architecture](./docs/architecture/TARGET_ARCHITECTURE.md) | Layers, flows, security model |
+| [Current-state audit](./docs/architecture/CURRENT_STATE_AUDIT.md) | What the code was before 2.0 |
+| [Testing](./docs/TESTING.md) | What passes, what is unverified, what is uncovered |
+| [Security model](./docs/security/SECURITY_THREAT_MODEL.md) | Threats mapped to controls, with accepted risks |
+| [Roadmap](./docs/roadmap/IMPLEMENTATION_ROADMAP.md) | Delivered and remaining |
+
+---
+
+## Scripts
+
+From the repository root:
+
 ```bash
-cd nexmeet
-npm install
-npm run dev
+npm run install:all      # both workspaces
+npm run dev:backend      # API with watch
+npm run dev:frontend     # Vite dev server
+npm run build            # production API build
+npm run build:frontend   # production frontend build
+npm test                 # backend tests
+npm run typecheck        # both workspaces
 ```
 
-Open your browser at **`http://localhost:5173`** and launch your custom meeting!
+In `backend/`:
+
+```bash
+npm run migrate:users           # import the legacy data/users.json accounts
+npm run migrate:users -- --dry-run
+npm run seed:dev                # a development workspace (refuses in production)
+npm run test:unit               # the 72 specs that need no database
+npm run test:integration        # the 66 that need MONGODB_TEST_URI
+```
 
 ---
 
-## 🌐 Deployments
+## Three things worth knowing before deploying
 
-- **Live Web Application**: Hosted with Firebase Hosting  
-  👉 **[https://auraclave-app-1081.web.app](https://auraclave-app-1081.web.app)**
-- **Production Backend API**: Hosted on Render  
-  👉 `https://auraclave-api.onrender.com`
+1. **`FRONTEND_URL` is required in production.** Without it the API refuses
+   every browser request. That is deliberate: the previous configuration
+   reflected any origin back with credentials enabled, which let any website a
+   signed-in user visited call the API as them.
 
----
+2. **`JWT_SECRET` must persist across deploys.** The server refuses to start
+   without it in production, and a changing value signs every user out on each
+   deploy. Use Render's generated value.
 
-## 🔒 Privacy & Security
-
-- **End-to-End Media Encryption**: LiveKit uses WebRTC DTLS-SRTP transport encryption for all camera, audio, and screen feeds.
-- **Client-Side Profile Processing**: Custom avatars and profile images are cropped and compressed into lightweight thumbnails locally on your browser before storage.
-- **Minimal JWT Sessions**: Stateless, lightweight tokens eliminate bloated request headers and keep navigation snappy.
-- **Your Data Remains Yours**: AuraClave never uploads, processes, or stores your local meeting video recordings on external cloud buckets.
-
----
-
-## 📚 Engineering Architecture & Roadmap
-
-For engineering documentation, security threat modeling, database design, and the production hardening roadmap, see [`docs/README.md`](docs/README.md):
-
-- [Current-State Repository Audit](docs/architecture/CURRENT_STATE_AUDIT.md)
-- [Target Architecture](docs/architecture/TARGET_ARCHITECTURE.md)
-- [Database Design](docs/architecture/DATABASE_DESIGN.md)
-- [Security Threat Model](docs/security/SECURITY_THREAT_MODEL.md)
-- [Implementation Roadmap](docs/roadmap/IMPLEMENTATION_ROADMAP.md)
-
----
-
-## 🤝 Contributing
-
-Contributions, feature suggestions, and feedback are welcome!
-1. Fork the Project
-2. Create your Feature Branch (`git checkout -b feature/NewFeature`)
-3. Commit your Changes (`git commit -m 'feat: Add NewFeature'`)
-4. Push to the Branch (`git push origin feature/NewFeature`)
-5. Open a Pull Request
-
----
-
-## 📜 License
-
-Distributed under the **MIT License**. See `LICENSE` for details.
-
-<div align="center">
-  <sub>Crafted with ❤️ to empower seamless, intelligent conversations worldwide.</sub>
-</div>
+3. **Run `npm run migrate:users` once.** Accounts previously lived in a JSON
+   file on Render's ephemeral disk and were wiped on every deploy. The script
+   imports what survived, passwords intact.

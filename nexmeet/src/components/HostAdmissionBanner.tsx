@@ -1,300 +1,122 @@
-import { useState, useEffect } from "react";
-import { UserCheck, UserX, Shield, Users, Check, X, Globe, Lock } from "lucide-react";
-import { useAuth } from "../contexts/AuthContext";
+import { useCallback, useEffect, useState } from "react";
+import { Check, LoaderCircle, UserCheck, X } from "lucide-react";
+import { meetingApi } from "../api/index.js";
+import { useSocketEvent } from "../hooks/useSocketEvent.js";
+import { SOCKET_EVENTS } from "../lib/socket.js";
 
-interface WaitingUser {
+interface WaitingPerson {
   id: string;
-  name: string;
+  fullName: string;
   email: string;
-  avatarUrl?: string;
-  status: "waiting" | "admitted" | "rejected";
+  avatarUrl: string;
+  requestedAt: string;
 }
 
-interface HostAdmissionBannerProps {
-  roomName: string;
-}
+/**
+ * Host-side admission control.
+ *
+ * Arrivals come over Socket.IO rather than by polling, so a waiting
+ * participant is shown the moment they knock. One reconciling fetch runs on
+ * mount to cover anyone who arrived before this component did.
+ */
+export default function HostAdmissionBanner({ meetingId }: { meetingId: string }) {
+  const [waiting, setWaiting] = useState<WaitingPerson[]>([]);
+  const [isHost, setIsHost] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState("");
 
-export function getApiBase(): string {
-  const envUrl = import.meta.env.VITE_API_URL;
-  if (envUrl && typeof envUrl === "string") {
-    return envUrl.replace(/\/$/, "");
-  }
-  return "";
-}
-
-export default function HostAdmissionBanner({ roomName }: HostAdmissionBannerProps) {
-  const { session } = useAuth();
-  const [waitingList, setWaitingList] = useState<WaitingUser[]>([]);
-  const [openToAll, setOpenToAll] = useState(true);
-  const [waitingRoomEnabled, setWaitingRoomEnabled] = useState(false);
-  const [showSettingsModal, setShowSettingsModal] = useState(false);
-  const [updating, setUpdating] = useState(false);
-
-  const fetchWaiting = async () => {
-    if (!session?.access_token) return;
-    const base = getApiBase();
-    const url = base ? `${base}/api/room/${roomName}/waiting` : `/api/room/${roomName}/waiting`;
+  const load = useCallback(async () => {
+    if (!meetingId) return;
     try {
-      const res = await fetch(url, {
-        headers: { Authorization: `Bearer ${session.access_token}` }
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.isHost) {
-          setWaitingList(data.waitingList || []);
-          setOpenToAll(data.openToAll ?? true);
-          setWaitingRoomEnabled(data.waitingRoomEnabled ?? false);
-        }
-      }
-    } catch {}
-  };
+      const result = await meetingApi.waiting(meetingId);
+      setIsHost(result.isHost);
+      setWaiting(result.waiting);
+    } catch {
+      // A non-host gets an empty list rather than an error.
+    }
+  }, [meetingId]);
 
   useEffect(() => {
-    fetchWaiting();
-    const interval = setInterval(fetchWaiting, 2500);
-    return () => clearInterval(interval);
-  }, [roomName, session?.access_token]);
+    void load();
+  }, [load]);
 
-  const handleDecision = async (participantId: string, decision: "admit" | "reject") => {
-    if (!session?.access_token) return;
-    const base = getApiBase();
-    const url = base ? `${base}/api/room/${roomName}/decision` : `/api/room/${roomName}/decision`;
-    try {
-      const res = await fetch(url, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${session.access_token}`
-        },
-        body: JSON.stringify({ participantId, decision })
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setWaitingList(data.waitingList || []);
-      }
-    } catch (err) {
-      console.error("Decision error:", err);
+  useSocketEvent<{ meetingId: string; participant: WaitingPerson }>(
+    SOCKET_EVENTS.MEETING_WAITING_LIST,
+    (payload) => {
+      if (payload.meetingId !== meetingId) return;
+      setWaiting((existing) =>
+        existing.some((person) => person.id === payload.participant.id)
+          ? existing
+          : [...existing, { ...payload.participant, requestedAt: new Date().toISOString() }]
+      );
     }
-  };
+  );
 
-  const handleAdmitAll = async () => {
-    for (const p of waitingList) {
-      await handleDecision(p.id, "admit");
-    }
-  };
-
-  const handleToggleOpenToAll = async (targetOpen: boolean) => {
-    if (!session?.access_token) return;
-    setUpdating(true);
-    const base = getApiBase();
-    const url = base ? `${base}/api/room/${roomName}/settings` : `/api/room/${roomName}/settings`;
+  async function decide(participantId: string, decision: "admit" | "reject") {
+    setBusyId(participantId);
+    setError("");
     try {
-      const res = await fetch(url, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${session.access_token}`
-        },
-        body: JSON.stringify({
-          openToAll: targetOpen,
-          waitingRoomEnabled: !targetOpen
-        })
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setOpenToAll(data.openToAll);
-        setWaitingRoomEnabled(data.waitingRoomEnabled);
-        fetchWaiting();
-      }
-    } catch (err) {
-      console.error("Toggle error:", err);
+      await meetingApi.decide(meetingId, participantId, decision);
+      setWaiting((existing) => existing.filter((person) => person.id !== participantId));
+    } catch (decideError) {
+      setError(decideError instanceof Error ? decideError.message : "Could not update that request.");
     } finally {
-      setUpdating(false);
+      setBusyId(null);
     }
-  };
+  }
+
+  if (!isHost || (waiting.length === 0 && !error)) return null;
 
   return (
-    <>
-      {/* Floating Host Admission Notification when users are waiting */}
-      {waitingList.length > 0 && (
-        <div className="host-waiting-banner">
-          <div className="host-banner-left">
-            <div className="host-banner-badge">
-              <Users size={16} />
-              <span>{waitingList.length}</span>
-            </div>
-            <div className="host-banner-text">
-              {waitingList.length === 1 ? (
-                <>
-                  <b>{waitingList[0].name}</b> is waiting to join
-                </>
-              ) : (
-                <>
-                  <b>{waitingList.length} people</b> are in the waiting room
-                </>
-              )}
-            </div>
-          </div>
+    <div className="admission-banner">
+      <div className="admission-banner-head">
+        <UserCheck size={16} />
+        <b>
+          {waiting.length} {waiting.length === 1 ? "person is" : "people are"} waiting to join
+        </b>
+      </div>
 
-          <div className="host-banner-actions">
-            {waitingList.length === 1 ? (
-              <>
-                <button
-                  type="button"
-                  className="btn-admit"
-                  onClick={() => handleDecision(waitingList[0].id, "admit")}
-                >
-                  <UserCheck size={14} /> Allow Entry
-                </button>
-                <button
-                  type="button"
-                  className="btn-reject"
-                  onClick={() => handleDecision(waitingList[0].id, "reject")}
-                >
-                  <UserX size={14} /> Reject
-                </button>
-              </>
+      {error && <div className="admission-error">{error}</div>}
+
+      <ul className="admission-list">
+        {waiting.map((person) => (
+          <li key={person.id}>
+            {person.avatarUrl ? (
+              <img src={person.avatarUrl} alt={person.fullName} className="admission-avatar" />
             ) : (
-              <>
-                <button type="button" className="btn-admit" onClick={handleAdmitAll}>
-                  <Check size={14} /> Admit All
-                </button>
-                <button
-                  type="button"
-                  className="btn-open-all"
-                  onClick={() => handleToggleOpenToAll(true)}
-                >
-                  <Globe size={14} /> Open to All
-                </button>
-              </>
+              <span className="admission-avatar admission-avatar-initial">
+                {person.fullName.charAt(0).toUpperCase()}
+              </span>
             )}
-          </div>
-        </div>
-      )}
-
-      {/* Host Controls Toggle in Header */}
-      <button
-        className={`action-pill host-room-pill ${openToAll ? "open" : "locked"}`}
-        onClick={() => setShowSettingsModal(true)}
-        title="Host Room Settings (Waiting Room & Open to All)"
-        type="button"
-      >
-        {openToAll ? <Globe size={15} color="#4ade80" /> : <Lock size={15} color="#f59e0b" />}
-        <span>{openToAll ? "Open to All" : "Waiting Room ON"}</span>
-      </button>
-
-      {/* Host Settings Modal */}
-      {showSettingsModal && (
-        <div className="profile-modal-backdrop" onClick={() => setShowSettingsModal(false)}>
-          <div className="profile-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="profile-modal-header">
-              <div className="flex items-center gap-2">
-                <Shield size={18} className="text-violet-400" />
-                <h3>Host Room Admission Controls</h3>
-              </div>
+            <div className="admission-person">
+              <b>{person.fullName}</b>
+              <small>{person.email}</small>
+            </div>
+            <div className="admission-actions">
               <button
-                className="icon-close"
-                onClick={() => setShowSettingsModal(false)}
-                aria-label="Close"
+                type="button"
+                className="admission-admit"
+                disabled={busyId === person.id}
+                onClick={() => void decide(person.id, "admit")}
+                aria-label={`Admit ${person.fullName}`}
               >
-                <X size={18} />
+                {busyId === person.id ? <LoaderCircle size={14} className="spin" /> : <Check size={14} />}
+                Admit
+              </button>
+              <button
+                type="button"
+                className="admission-reject"
+                disabled={busyId === person.id}
+                onClick={() => void decide(person.id, "reject")}
+                aria-label={`Decline ${person.fullName}`}
+              >
+                <X size={14} />
+                Decline
               </button>
             </div>
-
-            <div className="host-settings-body">
-              <p className="muted small">
-                As the meeting host, you control how participants enter room <code>{roomName}</code>.
-              </p>
-
-              {/* Setting Option 1: Open to All */}
-              <div
-                className={`room-policy-card ${openToAll ? "selected" : ""}`}
-                onClick={() => handleToggleOpenToAll(true)}
-              >
-                <div className="policy-icon open">
-                  <Globe size={22} />
-                </div>
-                <div className="policy-content">
-                  <div className="policy-title">
-                    <b>Open to All</b>
-                    {openToAll && <span className="active-tag">Active</span>}
-                  </div>
-                  <span className="policy-desc">
-                    Anyone with the meeting link can join directly without waiting for host permission.
-                  </span>
-                </div>
-              </div>
-
-              {/* Setting Option 2: Waiting Room */}
-              <div
-                className={`room-policy-card ${!openToAll ? "selected" : ""}`}
-                onClick={() => handleToggleOpenToAll(false)}
-              >
-                <div className="policy-icon locked">
-                  <Lock size={22} />
-                </div>
-                <div className="policy-content">
-                  <div className="policy-title">
-                    <b>Waiting Room Enabled</b>
-                    {!openToAll && <span className="active-tag">Active</span>}
-                  </div>
-                  <span className="policy-desc">
-                    Participants must be approved by the host before entering the meeting.
-                  </span>
-                </div>
-              </div>
-
-              {/* Current Waiting List if any */}
-              {waitingList.length > 0 && (
-                <div className="waiting-list-section">
-                  <div className="waiting-list-header">
-                    <span>Currently Waiting ({waitingList.length})</span>
-                    <button className="text-btn small" onClick={handleAdmitAll}>
-                      Admit All
-                    </button>
-                  </div>
-                  <div className="waiting-list-items">
-                    {waitingList.map((p) => (
-                      <div key={p.id} className="waiting-user-row">
-                        <div className="waiting-user-name">
-                          <b>{p.name}</b>
-                          <small>{p.email}</small>
-                        </div>
-                        <div className="waiting-user-btns">
-                          <button
-                            className="btn-mini admit"
-                            onClick={() => handleDecision(p.id, "admit")}
-                            title="Admit"
-                          >
-                            <Check size={14} />
-                          </button>
-                          <button
-                            className="btn-mini reject"
-                            onClick={() => handleDecision(p.id, "reject")}
-                            title="Reject"
-                          >
-                            <X size={14} />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div className="profile-modal-footer">
-                <button
-                  type="button"
-                  className="button primary"
-                  onClick={() => setShowSettingsModal(false)}
-                >
-                  Done
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-    </>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

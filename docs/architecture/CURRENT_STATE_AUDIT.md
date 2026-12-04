@@ -1,213 +1,167 @@
-# AuraClave — Current-State Repository Audit
+# Current-state audit
 
-**Audit type:** Preliminary engineering audit  
-**Repository:** `Nikhil1081/AuraClave`  
-**Default branch & baseline commit:** `main` (`9194c55c0de145930b2252afad75ad4e837ebc86`)  
-**Audit status:** Baseline verified against `main`; P0 hardening in progress.
+**Rewritten for 2.0.** The previous version of this file was prepared without
+repository access and labelled its claims "Known / Proposed / Verify". This
+version is measured against the code at commit `7cdfb73` — the state of `main`
+immediately before the 2.0 work began.
 
-## 1. Executive summary
+---
 
-AuraClave already has the foundations of a browser-based meeting product: a React/Vite client, Node/Express backend, LiveKit-based real-time media, AI meeting-note capability, browser speech recognition support, and an Expo/React Native mobile area.
+## What existed
 
-The main architectural concern is not the choice of frontend or SFU. It is the gap between a prototype-oriented implementation and the requirements of a multi-tenant public SaaS product. The highest-risk areas identified so far are:
+A working single-purpose video meeting application. Not a collaboration
+platform, but what it did, it did well.
 
-1. Authentication and session trust.
-2. JSON-file and in-memory state used for authoritative identity and meeting admission.
-3. Server-side authorization for LiveKit token issuance and host-only actions.
-4. Production-grade multilingual speech/translation orchestration and event contracts.
-5. Reliability, observability, privacy, and operational controls.
+### Repository layout
 
-**Recommendation:** Do not begin by rewriting the UI or splitting the backend into microservices. First establish persistent identity, tenant boundaries, durable meeting/admission state, and server-enforced authorization. Then build the translation pipeline behind provider interfaces.
-
-## 2. Known repository shape
-
-The following structure and technologies have been identified from the available repository inspection notes. Reconfirm before implementation.
-
-| Area | Known baseline |
+| Path | Contents |
 |---|---|
-| Web client | React 19, Vite 7 |
-| API | Node.js, Express, TypeScript |
-| Real-time media | LiveKit SFU |
-| AI notes | Groq integration |
-| Browser speech | Web Speech API, with support described for 11 Indian languages |
-| Recording | Browser MediaRecorder/local recording |
-| Auth integration | Supabase frontend integration alongside custom backend auth |
-| Persistence | JSON file-backed user store in `backend/data/users.json`; in-memory cache |
-| Room state | In-memory `Map` in `backend/src/roomManager.ts` |
-| Deployment references | Firebase Hosting and Render |
-| Mobile | `mobile/` Expo / React Native project |
+| `backend/` | Express + TypeScript, 5 files, 1,196 lines |
+| `nexmeet/` | React 19 + Vite frontend (named `auraclave` in its manifest) |
+| `mobile/` | Expo app using LiveKit React Native |
+| `mobile/auraclave/` | An **unmodified Expo starter template** — `explore.tsx`, `themed-text.tsx` and the rest, untouched |
+| `docs/` | The Milestone 0 pack, targeting PostgreSQL |
 
-## 3. Findings and risk assessment
+Both builds passed cleanly. 50 commits on a single `main` branch.
 
-### 3.1 Identity and sessions — Critical
+### Backend, measured
 
-**Observed in `backend/src/auth.ts`:**
-- A hardcoded fallback JWT secret exists: `auraclave-production-super-secret-key-2026`.
-- JWT expiry is configured for 30 days.
-- Authentication can fall back to identity claims in a valid token when the user is absent from the JSON-backed user store.
+```
+src/server.ts      440 lines   all routes, inline
+src/auraweave.ts   394 lines   WebSocket mesh signaler — never imported
+src/roomManager.ts 152 lines   in-memory room state
+src/db.ts          120 lines   JSON-file user store
+src/auth.ts         90 lines   JWT helpers
+```
 
-**Observed in `nexmeet/src/lib/auth.ts` and `nexmeet/src/contexts/AuthContext.tsx`:**
-- The web client stores an auth token and user profile in `localStorage`.
-- A cached profile may be retained when session verification fails.
+11 endpoints: a LiveKit token, four auth routes, one AI route, five
+waiting-room and moderation routes.
 
-**Risk:**
-- A fallback secret can make production deployments predictable if environment configuration is missing.
-- Long-lived bearer tokens increase the impact window of token theft.
-- Treating cached identity as authenticated can cause incorrect UI and potentially unsafe access decisions if server checks are weak.
-- Supabase and custom auth create ambiguity over the authoritative identity source.
+### Frontend, measured
 
-**Required action:**
-- Remove the fallback secret and fail closed at startup if required secrets are absent.
-- Select one authoritative identity system.
-- Implement explicit session lifecycle, refresh, revocation, expiry, and account status checks.
-- Cached profile data may support display/offline UX only; it must never establish authorization.
-- Review web and mobile token storage separately. Use secure, platform-appropriate sessions; do not blindly apply a browser cookie design to native clients.
+```
+src/index.css                      3,497 lines   dark only
+src/components/AuraWeaveConference.tsx  1,418 lines
+src/contexts/LanguageContext.tsx     540 lines   11 languages
+src/lib/auraweave.ts                 562 lines   LiveKit hook
+src/pages/Dashboard.tsx              221 lines   2 nav items
+```
 
-### 3.2 Persistence and horizontal scaling — Critical
+Routes: `/`, `/auth`, `/setup`, `/dashboard`, `/meeting/:roomName`.
 
-**Observed in `backend/src/db.ts`:**
-- JSON file persistence and an in-memory Map are used for users.
+### What worked
 
-**Observed in `backend/src/roomManager.ts`:**
-- Room state is held in an in-memory Map.
+- **LiveKit meetings** — tokens, screen share with system audio, gallery and
+  speaker layouts, in-meeting chat with message chunking, hand raise,
+  reactions, connection-quality indicators, token refresh before the two-hour
+  expiry with tracks kept alive, reconnection handling.
+- **Browser live captions** in 11 languages via the Web Speech API.
+- **Groq AI meeting notes** from the caption transcript and chat.
+- **Waiting room and host moderation** — admit, reject, mute, remove.
+- **Auth** — register, login, profile with avatar, JWT.
 
-**Risk:**
-- Multiple API instances will not share authoritative state.
-- Restarts can erase or desynchronize room/admission state.
-- File writes introduce concurrency, corruption, backup, and deployment-volume concerns.
-- Admission and membership cannot safely be enforced from ephemeral state.
+### What did not exist
 
-**Required action:**
-- Move authoritative user, organization, meeting, participant, and admission state to PostgreSQL.
-- Use Redis only for ephemeral coordination, cache, presence, rate limits, and job infrastructure.
-- Treat PostgreSQL as the durable source of truth.
+No database. No chat outside a meeting. No workspaces, teams, channels,
+conversations, tasks, calendar, files, search or administration. No Socket.IO.
+No tests. No input validation library. No rate limiting. No security headers
+beyond three set by hand.
 
-### 3.3 Meeting admission and room authorization — Critical
+Against the 2.0 brief: **roughly 85% of the requested platform was absent**,
+and what was present was the hardest part to get right.
 
-**Observed in `backend/src/roomManager.ts`:**
-- Room creation can occur on demand, with the first user becoming host.
-- Defaults include `openToAll: true` and waiting room disabled.
-- Join requests may auto-admit when open access is enabled or waiting room is disabled.
-- `checkAdmission` can return admitted for a room that does not exist.
-- Admission decisions are held in memory and rely on a host identifier.
+---
 
-**Risk:**
-- Missing or stale room state can result in unintended admission.
-- A room name must not be sufficient authority to join.
-- Host identity and role must be checked on the server, not trusted from client state.
+## Defects found
 
-**Required action:**
-- Use a durable meeting lifecycle and explicit admission state machine.
-- Default private meetings to deny-by-default.
-- Validate membership, guest invitation, meeting status, admission decision, and role before issuing RTC credentials.
-- Make host/moderator operations server-authorized and auditable.
+Eleven, with severity as assessed at the time. All are fixed; `STATUS.md`
+section 3 is the full list with what each fix was.
 
-### 3.4 Real-time media and event handling — High
+### Critical
 
-**Known from the LiveKit integration notes:**
-- The web client connects using LiveKit Room with adaptive stream and dynacast.
-- It requests a token from `/api/livekit/token`.
-- Client-side token refresh/reconnect logic exists.
-- Chat, captions, reactions, and hand events use LiveKit data messages.
-- Caption events currently use a minimal shape similar to `{ type: "caption", speaker, text }`.
-- `isHost` is passed into client-side logic.
-- Some stage-management actions are no-ops.
-- Unknown network quality may be mapped to “good”.
+**1. Every user account was deleted on every deploy.** `db.ts` persisted users
+to `backend/data/users.json`. Render's free tier has no persistent disk, so the
+file reset on each deploy and each instance restart. The repository's copy held
+one account created 2026-11-09. This was live.
 
-**Risks:**
-- Minimal event contracts lack durable IDs, ordering, language metadata, and validation.
-- Client-side role flags can be manipulated.
-- Reconnect and token refresh behavior may produce race conditions.
-- Unknown quality should remain unknown, not be represented as healthy.
-- No-op controls can mislead users.
+**2. CORS reflected any origin with credentials enabled.**
+`cors({ origin: true, credentials: true })` in `server.ts` echoes whatever
+`Origin` the caller sends. With credentials allowed, any website a signed-in
+user visited could call the API as them.
 
-**Required action:**
-- Define versioned event schemas with event IDs, meeting/speaker identity, sequence numbers, timestamps, language and interim/final status.
-- Validate message size, schema, sender identity, ordering, and duplicate events.
-- Derive permissions from server-issued claims and authoritative backend state.
-- Replace no-op controls with implemented behavior or hide/disable them.
-- Add reconnection and device-switching tests.
+**3. Host identity and waiting-room state were in process memory.**
+`roomManager.ts` held a module-level `Map`. Lost on restart; wrong on any second
+instance. A host who reconnected stopped being the host, and their waiting-room
+decisions were gone.
 
-### 3.5 Multilingual captions and translation — High
+### High
 
-**Known baseline:**
-- Browser Web Speech API is used for speech recognition and language support is described for 11 Indian languages.
-- Translation and caption events are not yet known to have a robust production streaming architecture.
+**4. A missing `JWT_SECRET` silently generated a random per-process secret.**
+Added in commit `8662386` to stop a crash, but it meant every session was
+invalidated on each restart and tokens from one instance were rejected by
+another.
 
-**Risk:**
-- Browser-native speech APIs vary by browser, device, language, and network.
-- Recognition output alone does not provide a complete translation pipeline.
-- Code-switching, speaker attribution, partial/final segment handling, regional accents, and translation consistency require dedicated design and measurement.
+**5. `/api/ai` returned 401 for every internal failure.** A catch-all returning
+401 meant a Groq outage, a bad key and an expired session were indistinguishable
+to the client.
 
-**Required action:**
-- Make browser speech an optional fallback, not the sole production speech path.
-- Build provider adapters for streaming ASR and translation.
-- Preserve source transcript independently of translations.
-- Translate once per unique target language for each finalized segment, then fan out to participants.
-- Add language-pair quality and latency benchmarks before selecting a default provider.
+**6. No rate limiting anywhere.** The login endpoint was open to unlimited
+credential stuffing, and `/api/ai` to unlimited spend against the Groq quota.
 
-### 3.6 AI meeting intelligence — High
+### Medium
 
-**Known baseline:** Groq is used for AI meeting notes.
+**7. 394 lines of dead code.** `auraweave.ts` exported `AuraWeaveSignaler`,
+which `server.ts` never imported. A custom WebSocket mesh signaler superseded by
+LiveKit, left in the tree.
 
-**Verify:**
-- Whether AI jobs are synchronous or queued.
-- Whether summaries are grounded in stored transcript segments.
-- Whether outputs are schema-validated and versioned.
-- Whether meeting authorization is enforced for every transcript/summary retrieval.
-- Whether provider keys are exclusively server-side.
+**8. `auraclave-root: file:..`** in both `package.json` files — a
+self-referencing dependency on the repository root that breaks a
+`rootDir`-scoped install on Render and Vercel.
 
-**Required action:** Use asynchronous jobs, structured output schemas, source segment references, retries, provider abstraction, and explicit “needs review” states for uncertain action items.
+**9. `@types/*` and `typescript` in runtime `dependencies`**, inflating the
+production install.
 
-### 3.7 Deployment and operations — High / Verify
+**10. No input validation.** Hand-written checks per route, inconsistent, and
+no protection against a MongoDB operator arriving in a request body — which
+would have mattered the moment a database was introduced.
 
-Firebase Hosting and Render are referenced in the current project description.
+**11. A 959 kB single JavaScript bundle**, including the LiveKit SDK on the
+marketing page.
 
-Verify:
-- Production/staging separation.
-- Secret management and rotation.
-- Database backups and restore tests.
-- TLS and domain configuration.
-- Health/readiness endpoints.
-- Centralized logs, metrics, tracing, and alerting.
-- Deployment rollback.
-- LiveKit webhook signature validation.
-- Provider quotas, timeouts, and regional availability.
+### Already resolved before 2.0
 
-## 4. Required repository audit checklist
+Supabase was already reduced to a three-line stub (`isSupabaseConfigured = true;
+supabase = null`), though `@supabase/supabase-js` remained in `package.json`.
+Firebase had no SDK dependency — only `firebase.json` and `.firebaserc` hosting
+config. The brief's concern about legacy coupling was largely already addressed
+in code.
 
-Run this checklist against the current default branch and record the commit SHA.
+---
 
-- [ ] Capture repository tree and package manager/workspace configuration.
-- [ ] Inventory all API routes and middleware.
-- [ ] Trace registration, login, refresh, logout, verification, and password reset.
-- [ ] Identify every place that reads/writes auth tokens or cached users.
-- [ ] Identify every database/file/in-memory persistence path.
-- [ ] Trace meeting creation, joining, admission, leave, and room cleanup.
-- [ ] Trace LiveKit token creation and verify all authorization checks.
-- [ ] Inventory all LiveKit data event types and schemas.
-- [ ] Trace audio capture → ASR → translation → caption rendering.
-- [ ] Inventory provider keys and confirm no secret is bundled into clients.
-- [ ] Identify recording/transcript storage, consent, deletion, and retention behavior.
-- [ ] Run existing unit, integration, build, lint, and E2E tests.
-- [ ] Run dependency and secret scanning.
-- [ ] Record known defects and current performance baselines.
+## What was kept
 
-## 5. Initial risk register
+Preserving working behaviour was an explicit constraint, and the meeting room
+was the strongest part of the codebase.
 
-| ID | Risk | Severity | Priority | Exit condition |
-|---|---|---:|---:|---|
-| R-01 | Hardcoded JWT fallback | Critical | P0 | No fallback; startup fails without configured secret/provider |
-| R-02 | JSON/in-memory authoritative identity | Critical | P0 | PostgreSQL-backed identity and tested migration |
-| R-03 | Ephemeral meeting/admission state | Critical | P0 | Durable state machine and restart-safe tests |
-| R-04 | Weak or incomplete RTC token authorization | Critical | P0 | Negative authorization tests pass |
-| R-05 | Client-trusted role flags | Critical | P0 | Server-derived role and permission enforcement |
-| R-06 | Auth provider ambiguity | High | P0 | One authoritative identity and documented session flows |
-| R-07 | Minimal caption event schema | High | P1 | Versioned validated contract |
-| R-08 | Browser-dependent ASR reliability | High | P1 | Provider benchmark and fallback policy |
-| R-09 | Missing operational visibility | High | P1 | Logs, metrics, traces, alerts, runbooks |
-| R-10 | Unclear retention/consent controls | High | P0 | Policies, consent evidence, deletion workflow |
+| Kept | Change |
+|---|---|
+| `AuraWeaveConference.tsx` | Token source, moderation calls and user field names only. LiveKit logic untouched |
+| `lib/auraweave.ts` | Token endpoint only |
+| `LanguageContext.tsx` | Unchanged |
+| `index.css` | Unchanged. The 2.0 design system is additive, under an `ac-` prefix |
+| `Home.tsx`, `Auth.tsx`, `Brand.tsx`, `WaitingRoom.tsx`, `ProfileModal.tsx` | Repointed at the new API |
 
-## 6. Audit conclusion
+| Removed | Why |
+|---|---|
+| `backend/src/auraweave.ts` | Dead code, never imported |
+| `backend/src/db.ts` | JSON store, replaced by MongoDB |
+| `backend/src/auth.ts` | Superseded by `middleware/auth.ts` |
+| `backend/src/roomManager.ts` | Superseded by `MeetingParticipant` |
+| `nexmeet/src/lib/supabase.ts` | A stub that did nothing |
+| `nexmeet/src/lib/auth.ts` | Superseded by `api/client.ts` |
+| `nexmeet/api/` | Vercel functions superseded by the Express backend |
+| `nexmeet/firebase.json`, `.firebaserc` | Unused hosting config |
+| `Dashboard.tsx` | Replaced by the shell's Home page |
 
-The current baseline is suitable for planning an incremental hardening program, not for declaring public-launch readiness. Preserve the existing working meeting experience while replacing unsafe sources of truth and tightening authorization. Do not perform a broad rewrite until the complete route, data-flow, and test inventories are recorded.
+`backend/data/users.json` is left in place until `npm run migrate:users` has
+been run against a real database.

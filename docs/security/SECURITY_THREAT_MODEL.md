@@ -1,155 +1,148 @@
-# AuraClave — Security Threat Model
+# AuraClave security model
 
-## 1. Scope and assumptions
+**Rewritten for 2.0.** Maps each asset and threat to the control that actually
+addresses it in the implemented code, with file references.
 
-This threat model covers the web/mobile clients, API, identity, organizations, meetings, LiveKit token issuance, speech/translation providers, AI workers, recordings, billing, and operational infrastructure.
+---
 
-AuraClave is a multi-tenant collaboration product. Meeting audio, transcripts, translations, recordings, participant identity, organization data, and billing records are sensitive assets.
+## Assets
 
-The controls below are **requirements**, not claims of current implementation.
+| Asset | Where it lives | Why it matters |
+|---|---|---|
+| Password hashes | `users.passwordHash` | Credential reuse across services |
+| Session tokens | `refreshtokens.tokenHash` | Account takeover |
+| Message content | `messages` | Private business conversation |
+| Meeting transcripts | `meetingtranscripts` | Verbatim speech, the most sensitive data here |
+| Meeting media | LiveKit (transient) | Live audio and video |
+| Files | Cloudinary; metadata in `files` | Shared documents |
+| Workspace membership | `workspacemembers` | The basis of every authorisation decision |
+| Integration secrets | Server environment | Spend, and access to every workspace's data |
+| Audit trail | `auditlogs` | Incident reconstruction |
 
-## 2. Assets to protect
+---
 
-1. Account credentials, sessions, recovery tokens, MFA secrets.
-2. Organization membership, roles, invitations, and tenant configuration.
-3. Meeting metadata, access links, participant lists, admission state.
-4. LiveKit access tokens and media permissions.
-5. Live audio/video and screen-share streams.
-6. Original transcripts, translations, captions, recordings.
-7. AI summaries, decisions, action items, and meeting Q&A.
-8. Billing, payment events, usage, invoices.
-9. Provider API keys, database credentials, signing keys.
-10. Audit logs, consent records, deletion and retention evidence.
+## Trust boundaries
 
-## 3. Trust boundaries
+1. **Browser → API.** Everything crossing it is hostile until validated.
+2. **API → MongoDB Atlas.** TLS; credentials server-side only.
+3. **API → third parties.** Outbound only, except the LiveKit webhook, which is
+   inbound and signature-verified.
+4. **Workspace → workspace.** Hard boundary. Every scoped query is constrained
+   by membership before it runs.
+5. **User → user within a workspace.** Direct messages and private channels are
+   not visible to workspace admins.
 
-- Browser/mobile client ↔ AuraClave API.
-- AuraClave API ↔ PostgreSQL/Redis/object storage.
-- AuraClave API ↔ LiveKit.
-- LiveKit ↔ speech ingestion/worker.
-- Workers ↔ external ASR/translation/LLM providers.
-- Payment provider ↔ webhook endpoint.
-- Organization tenant ↔ other tenants.
-- Guest participant ↔ authenticated member.
-- Production operator ↔ deployment and secret management.
+---
 
-Every boundary requires authentication, authorization, validation, and observability appropriate to the data crossing it.
+## Threats and controls
 
-## 4. Threats and mitigations
+### Authentication
 
-| ID | Threat | Impact | Required controls | Priority |
-|---|---|---|---|---|
-| T-01 | Hardcoded/default JWT signing secret | Account impersonation | Remove fallback; managed secret; startup fail-closed; rotate keys | P0 |
-| T-02 | Stolen browser token via XSS | Account takeover | XSS prevention, CSP, safe rendering, short sessions, refresh rotation, revocation; evaluate secure cookie vs platform storage | P0 |
-| T-03 | Cached profile treated as authenticated | Unauthorized UI/actions | Cache is display-only; server verifies session and account status on every protected request | P0 |
-| T-04 | Auth provider split-brain | Inconsistent identity/authorization | One authoritative identity; documented migration and token validation | P0 |
-| T-05 | User guesses meeting ID/room name | Unauthorized meeting access | Opaque IDs are not authorization; membership/guest/admission checks on server | P0 |
-| T-06 | Waiting-room bypass | Unauthorized audio/transcript access | Durable admission state; pending/rejected users receive no RTC token; negative tests | P0 |
-| T-07 | Client spoofs host role | Meeting takeover | Server-derived role; policy checks for every host action | P0 |
-| T-08 | Cross-tenant object access (IDOR) | Data breach | Tenant-scoped queries, ownership checks, RLS defense-in-depth, cross-tenant tests | P0 |
-| T-09 | Forged/replayed LiveKit webhook | False participant state | Signature verification, timestamp/replay checks, idempotent event handling | P0 |
-| T-10 | Malicious caption/data message | XSS, event spoofing, resource exhaustion | Schema validation, text rendering, payload limits, sender binding, rate limits | P0 |
-| T-11 | Transcript/recording exposed by public URL | Confidentiality breach | Private storage, short-lived signed URLs, authorization at issuance, audit | P0 |
-| T-12 | Recording/transcription without valid consent | Privacy/legal risk | Clear indicators, per-policy consent, revocation handling, retention controls | P0 |
-| T-13 | Prompt injection inside transcript | AI data exfiltration or unsafe actions | Treat transcript as untrusted data; isolate instructions; no tool authority from transcript; output validation | P1 |
-| T-14 | AI invents decisions/owners/deadlines | Business harm | Evidence segment references, null/uncertain fields, human review | P1 |
-| T-15 | Provider outage or quota exhaustion | Caption/AI failure | Timeouts, circuit breakers, bounded retries, fallback/degraded UX, provider monitoring | P1 |
-| T-16 | Payment webhook replay/forgery | Incorrect billing | Signature verification, event ID uniqueness, idempotency, reconciliation | P0 |
-| T-17 | Secret leakage in logs/build artifacts | Provider/account compromise | Secret scanning, redaction, server-side secrets, rotation runbooks | P0 |
-| T-18 | Abuse of signup/join/translation endpoints | Cost/availability abuse | IP/account/tenant limits, quotas, abuse detection, CAPTCHA/risk controls where appropriate | P1 |
-| T-19 | Data survives deletion request | Privacy non-compliance | Deletion orchestration across DB, object storage, caches, exports, derived indexes | P0 |
-| T-20 | Dependency/supply-chain compromise | Code execution/data breach | Lockfiles, dependency scanning, signed builds, least-privilege CI, review | P1 |
+| Threat | Control | Where |
+|---|---|---|
+| Credential stuffing | 10 failures per 15 min, counting failures only; identical response for a wrong password and an unknown email | `middleware/rateLimit.ts`, `controllers/auth.controller.ts` |
+| Offline cracking of a leaked database | bcrypt cost 12; hash is `select: false` | `models/User.ts` |
+| Account enumeration | Same login message either way; same forgot-password response either way; 404 not 403 for invisible resources | `auth.controller.ts`, `middleware/workspace.ts` |
+| Stolen access token | 15-minute default TTL | `config/env.ts` |
+| Stolen refresh token | Random, SHA-256 hashed, single-use with rotation. Replay of a revoked token revokes the whole family | `services/auth.service.ts` |
+| Session surviving a password change | All sessions revoked on change and on reset | `auth.controller.ts` |
+| Session surviving account disablement | User loaded from MongoDB on every request; `disabledAt` checked | `middleware/auth.ts` |
+| Forged token | Signature verified; token `type` claim checked | `middleware/auth.ts` |
+| Reset-link reuse | Single use, hashed, 1-hour TTL, one live token per purpose | `services/auth.service.ts` |
 
-## 5. Authentication and authorization requirements
+### Authorisation
 
-- Remove hardcoded fallback secrets immediately.
-- Required secrets must be present and valid before the API starts.
-- Choose one authoritative identity provider and document web/mobile session flows.
-- Enforce expiry, refresh rotation, revocation, account status, and suspicious-session controls.
-- Do not use localStorage-cached profile data as authorization evidence.
-- Check permissions on the server for every protected operation.
-- Enforce tenant membership and resource ownership on every query.
-- Keep access tokens short-lived and scoped to the minimum required LiveKit grants.
-- Pending/rejected/expired admission states must not receive a media token.
-- Host/moderator permissions must be server-derived and checked on each action.
+| Threat | Control | Where |
+|---|---|---|
+| Client-asserted role | Roles read from `workspacemembers` server-side, never from the request | `middleware/workspace.ts` |
+| Cross-workspace access | Every scoped query constrained by membership first | `services/access.service.ts` |
+| Private channel access | Hidden entirely; read, post and join all refused | `access.service.ts` |
+| DM access by an admin | **No admin override on conversations** — deliberate | `access.service.ts` |
+| Privilege escalation | An admin cannot change another admin's role or create one; only the owner can | `workspace.controller.ts` |
+| Orphaned workspace | The owner cannot be removed or leave; ownership must be transferred | `workspace.controller.ts` |
+| Socket bypassing HTTP checks | Socket joins call the same access service | `sockets/index.ts` |
+| Search leaking invisible data | Authorised id sets computed before every query branch | `search.controller.ts`, `message.controller.ts` |
+| Forged meeting moderation | `roomAdmin` in the LiveKit grant set from the server's host check; not requestable | `services/livekit.service.ts`, `meeting.controller.ts` |
+| Notification tampering | Mutations scoped to the caller's own rows | `notification.controller.ts` |
 
-## 6. LiveKit and media security
+### Injection and input
 
-- API token issuance must validate authenticated user, meeting existence, tenant membership or guest authorization, meeting lifecycle, admission decision, and role.
-- Token grants must be minimal: correct room, identity, publish/subscribe/data permissions.
-- Use short TTLs appropriate to join/reconnect flows.
-- Validate LiveKit webhooks with the provider's signature mechanism and protect against replay.
-- Do not confuse SFU transport encryption with true end-to-end media encryption.
-- If E2EE is claimed, design, implement, and independently test key distribution, device lifecycle, recording compatibility, and recovery before making that claim.
-- Recording/transcription must be visibly indicated and governed by policy and consent.
+| Threat | Control | Where |
+|---|---|---|
+| NoSQL operator injection | Keys starting `$` or containing `.` stripped from body, params and query | `middleware/sanitize.ts` |
+| Malformed or oversized input | zod on every route; unknown keys stripped; body capped at 12 MB | `middleware/validate.ts`, `app.ts` |
+| Path traversal in a filename | Directory components and control characters stripped | `services/cloudinary.service.ts` |
+| Malicious upload | MIME allowlist; executables refused; size checked against the **decoded** bytes | `cloudinary.service.ts`, `file.controller.ts` |
+| Mass assignment | Controllers copy named fields; zod strips the rest | throughout |
+| Spoofed transcript attribution | The speaker is the authenticated user; a client-supplied id is ignored | `ai.controller.ts` |
 
-## 7. AI and provider security
+### Transport and browser
 
-- Provider keys stay server-side in a secret manager.
-- Workers fetch only the minimum meeting data needed.
-- Transcripts and user content are untrusted input, not system instructions.
-- AI outputs are schema-validated and bounded.
-- No external tool execution based solely on transcript content.
-- Store provider/model/version and evidence references.
-- Apply tenant-level usage limits and provider cost ceilings.
-- Define provider retention/training terms and data residency before selecting a production provider.
+| Threat | Control | Where |
+|---|---|---|
+| Cross-origin credentialed requests | Explicit `FRONTEND_URL` allowlist; no reflection | `middleware/security.ts` |
+| Clickjacking, MIME sniffing | helmet | `middleware/security.ts` |
+| Downgrade | HSTS in production | `middleware/security.ts` |
+| Socket CORS bypass | Socket.IO uses the same allowlist | `sockets/index.ts` |
+| Stack traces to clients | 5xx messages never echoed | `middleware/error.ts` |
+| Secrets in the bundle | Only `VITE_API_URL` reaches the browser | `nexmeet/.env.example` |
 
-## 8. Privacy, consent, retention
+### Third parties
 
-- Separate consent concepts for recording, transcription, and AI processing where required.
-- Show clear indicators while capture/processing is active.
-- Record consent state and policy version.
-- Provide tenant retention controls within legal and operational limits.
-- Support export and deletion workflows.
-- Deletion must include derived artifacts and object storage.
-- Do not collect/store audio or transcript content unless required by an enabled feature and disclosed policy.
-- Publish privacy notice, terms, DPA/subprocessor list, and incident contact before public launch; obtain qualified legal review for target jurisdictions.
+| Threat | Control | Where |
+|---|---|---|
+| Forged LiveKit webhook | JWT signature verified; 401 with no detail | `services/livekit.service.ts` |
+| AI quota exhaustion | Per-user hourly budget; input truncated to `AI_MAX_INPUT_CHARS` | `middleware/rateLimit.ts`, `services/ai.service.ts` |
+| Leaked key | Server-side only; never returned; redacted from logs | `config/logger.ts` |
+| Provider outage mistaken for a bug | 503 / 429 / 502 distinguished, each with a real message | `services/groq.service.ts` |
 
-## 9. Security engineering controls
+### Privacy
 
-### Build and code
-- TypeScript strict mode where practical.
-- Runtime validation for all external inputs.
-- Parameterized SQL/ORM-safe queries.
-- Secure headers and restrictive CORS.
-- CSRF protection for cookie-authenticated state-changing requests.
-- Output encoding and safe Markdown rendering.
-- Rate limiting and abuse controls.
-- Dependency, container, secret, and static analysis scanning.
-- Protected branches and required CI checks.
+| Threat | Control | Where |
+|---|---|---|
+| Speech recorded without consent | Requires the meeting's flag **and** the individual's `aiConsent.allowTranscription` | `ai.controller.ts`, `sockets/handlers/meeting.handler.ts` |
+| Consent with no record | Timestamped on change | `models/UserSettings.ts` |
+| AI inventing attributed statements | Grounding instruction on every prompt; answers the material does not support returned as `grounded: false` | `services/ai.service.ts` |
+| Fabricated task owners and deadlines | Kept only when the transcript stated them; a named assignee matched against real participants | `services/ai.service.ts` |
+| Unreviewed AI output becoming work | Proposals require human approval before a task exists | `models/MeetingTaskProposal.ts` |
+| Transcripts readable by outsiders | Memory search scoped to the authorised meeting set | `ai.controller.ts` |
+| Sensitive data in logs | Key-name redaction | `config/logger.ts` |
+| Sensitive data in the audit trail | Action and target only; never credentials or message bodies | `services/audit.service.ts` |
+| Message content recoverable after deletion | Soft delete clears `body` and `attachments` | `message.controller.ts` |
 
-### Operations
-- Separate dev/staging/production credentials.
-- Least-privilege service accounts.
-- Managed secret store and rotation.
-- Encrypted backups with restore drills.
-- Centralized redacted logs, metrics, traces, alerting.
-- Incident response and breach notification playbooks.
-- Documented rollback and disaster recovery.
+---
 
-## 10. Launch-blocking security tests
+## Accepted risks
 
-The following must pass before public launch:
+Recorded rather than hidden.
 
-1. User A cannot read User B's private meeting.
-2. Organization A cannot read or mutate Organization B resources.
-3. A pending waiting-room participant cannot obtain an RTC token.
-4. A rejected participant cannot reconnect using stale client state.
-5. A non-host cannot perform host-only actions by changing client payloads.
-6. A suspended/deleted user cannot obtain a new token.
-7. Expired/revoked credentials cannot access protected endpoints.
-8. Forged or replayed LiveKit webhooks are rejected or safely deduplicated.
-9. Forged/replayed payment events do not change entitlements twice.
-10. Unauthorized users cannot access transcripts, recordings, exports, or AI results.
-11. Oversized/malformed data messages are rejected.
-12. Stored transcript text cannot execute script in the UI.
-13. Deletion workflow removes covered data from primary and derived stores.
-14. Secrets are absent from repository history, client bundles, logs, and artifacts.
+| Risk | Why accepted | Mitigation if it matters |
+|---|---|---|
+| Atlas allows `0.0.0.0/0` for Render | Render free instances have no static outbound IP | A strong generated password; a paid plan for IP allowlisting |
+| No MFA | Not in the brief | TOTP on top of the existing auth service |
+| No encryption at rest beyond Atlas's own | M0 provides disk encryption; no field-level encryption | Field-level encryption for transcripts if required |
+| LiveKit sees meeting media | Inherent to an SFU | LiveKit E2EE, at the cost of server-side recording |
+| Groq sees transcript text sent for summarisation | Inherent to a hosted LLM | Self-hosted inference, or disable AI per workspace |
+| Refresh tokens in `localStorage` | Chosen for a cross-origin split deployment where cookies need extra configuration | httpOnly `SameSite=None; Secure` cookies plus CSRF protection |
+| No per-workspace data residency | Single cluster | Per-region clusters |
 
-## 11. Security release gates
+---
 
-- **Gate A — Internal development:** no known critical auth bypass; secrets externalized; protected routes verified.
-- **Gate B — External pilot:** durable admission, tenant isolation, recording/transcription consent, audit trail, incident contact, tested backups.
-- **Gate C — Public launch:** all P0 tests pass, dependency/secret scans clean or accepted with documented exception, privacy/legal materials approved, monitoring and response runbooks operational.
+## Before public launch
 
-Any exception must have owner, rationale, compensating control, expiry date, and explicit approval.
+Ordered by what would hurt most if skipped.
+
+1. **Run the integration suite** against a real database. The authorisation
+   specs are the ones that matter here, and they have not been executed
+   (`docs/TESTING.md` §3).
+2. **Configure SMTP.** Without it nobody outside your team can verify an email
+   or reset a password.
+3. **Set `FRONTEND_URL` to exact production origins.** No wildcards.
+4. **Confirm `JWT_SECRET` and `JWT_REFRESH_SECRET` persist across deploys**, or
+   every user is signed out on each one.
+5. **Add a socket adapter before scaling past one instance**, or real-time
+   silently works for only some users.
+6. **Review the audit trail** covers what your compliance needs; extend
+   `recordAudit` call sites if not.
+7. **Decide on data retention.** Transcripts have no TTL by design, because
+   deleting a meeting record is a product decision, not a default.
