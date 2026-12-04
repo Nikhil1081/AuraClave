@@ -7,6 +7,7 @@ import { createSocketServer } from "./sockets/index.js";
 import { startScheduledJobs, stopScheduledJobs } from "./jobs/index.js";
 import { isLiveKitConfigured } from "./services/livekit.service.js";
 import { isGroqConfigured } from "./services/groq.service.js";
+import { isConfigured as isGoogleConfigured } from "./services/google.service.js";
 import { isStorageConfigured } from "./services/cloudinary.service.js";
 import { isEmailConfigured } from "./services/email.service.js";
 
@@ -29,7 +30,8 @@ async function main() {
         livekit: isLiveKitConfigured(),
         groq: isGroqConfigured(),
         cloudinary: isStorageConfigured(),
-        email: isEmailConfigured()
+        email: isEmailConfigured(),
+        google: isGoogleConfigured()
       }
     });
 

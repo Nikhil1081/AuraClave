@@ -27,11 +27,14 @@ describe("service metadata", () => {
 
   it("lists which integrations are configured", async () => {
     const response = await request(app).get("/health");
+    // Exact, not a subset: an integration added to the app but left out of
+    // this report is one nobody can tell is unconfigured without reading code.
     expect(response.body.integrations).toEqual({
       livekit: expect.any(Boolean),
       groq: expect.any(Boolean),
       cloudinary: expect.any(Boolean),
-      email: expect.any(Boolean)
+      email: expect.any(Boolean),
+      google: expect.any(Boolean)
     });
   });
 });

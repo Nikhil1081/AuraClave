@@ -9,6 +9,7 @@ import { errorHandler, notFoundHandler } from "./middleware/error.js";
 import { asyncHandler } from "./utils/asyncHandler.js";
 import { isLiveKitConfigured } from "./services/livekit.service.js";
 import { isGroqConfigured } from "./services/groq.service.js";
+import { isConfigured as isGoogleConfigured } from "./services/google.service.js";
 import { isStorageConfigured } from "./services/cloudinary.service.js";
 import { isEmailConfigured } from "./services/email.service.js";
 import { livekitWebhook } from "./controllers/webhook.controller.js";
@@ -55,7 +56,8 @@ export function createApp(): Express {
       livekit: isLiveKitConfigured(),
       groq: isGroqConfigured(),
       cloudinary: isStorageConfigured(),
-      email: isEmailConfigured()
+      email: isEmailConfigured(),
+      google: isGoogleConfigured()
     };
 
     const healthy = database === "connected";
