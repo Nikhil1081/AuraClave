@@ -128,13 +128,18 @@ export default function CalendarPage() {
         </div>
       </div>
 
-      <div style={{ marginBottom: 16 }}>
-        <Alert tone="info">
-          <Info size={13} style={{ verticalAlign: "-2px", marginRight: 4 }} />
-          This shows AuraClave meetings only. Google and Microsoft calendar sync is not implemented yet, so nothing
-          here is pulled from an external calendar.
-        </Alert>
-      </div>
+      {/* Only shown when there is genuinely nothing external to show. Google
+          sync exists now, so the old unconditional "not implemented" notice
+          would have been a plain untruth once someone connected an account. */}
+      {googleEvents.length === 0 && (
+        <div style={{ marginBottom: 16 }}>
+          <Alert tone="info">
+            <Info size={13} style={{ verticalAlign: "-2px", marginRight: 4 }} />
+            This shows AuraClave meetings only. Connect Google in Settings to see your Google Calendar here too.
+            Microsoft calendars are not supported yet.
+          </Alert>
+        </div>
+      )}
 
       {error && (
         <div style={{ marginBottom: 16 }}>
