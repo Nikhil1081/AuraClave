@@ -4,7 +4,8 @@ import bcrypt from "bcryptjs";
 export interface IUser extends Document {
   _id: Types.ObjectId;
   email: string;
-  passwordHash: string;
+  /** Absent on an account created through Google sign-in that has never set one. */
+  passwordHash?: string;
   fullName: string;
   avatarUrl?: string;
   title?: string;
@@ -44,7 +45,11 @@ const userSchema = new Schema<IUser>(
       match: [/^[^\s@]+@[^\s@]+\.[^\s@]+$/, "Please provide a valid email address."]
     },
     // select:false so a stray `User.find()` can never serialise hashes to a client.
-    passwordHash: { type: String, required: true, select: false },
+    //
+    // Not required: an account created through Google sign-in has no password
+    // until the person sets one. Password login rejects such an account the
+    // same way it rejects a wrong password — see comparePassword below.
+    passwordHash: { type: String, select: false },
     fullName: { type: String, required: true, trim: true, maxlength: 120 },
     avatarUrl: { type: String, default: "", maxlength: 2048 },
     title: { type: String, default: "", maxlength: 120 },
@@ -65,7 +70,15 @@ const userSchema = new Schema<IUser>(
 userSchema.index({ fullName: "text", email: "text" });
 userSchema.index({ isOnline: 1, lastActiveAt: -1 });
 
-userSchema.methods.comparePassword = function (candidate: string): Promise<boolean> {
+userSchema.methods.comparePassword = async function (candidate: string): Promise<boolean> {
+  // An account with no password signs in through Google only. Comparing against
+  // a dummy hash rather than returning early keeps the timing of this path in
+  // line with a wrong password, so the response cannot be used to work out
+  // which accounts exist or how they sign in.
+  if (!this.passwordHash) {
+    await bcrypt.compare(candidate, "$2b$12$ssssssssssssssssssssssssssssssssssssssssssssssssssssS");
+    return false;
+  }
   return bcrypt.compare(candidate, this.passwordHash);
 };
 

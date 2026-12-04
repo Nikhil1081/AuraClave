@@ -2,15 +2,16 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { CalendarDays, ChevronLeft, ChevronRight, Info, Video } from "lucide-react";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
-import { meetingApi, type Meeting } from "../../api/index.js";
+import { googleApi, meetingApi, type GoogleCalendarEvent, type Meeting } from "../../api/index.js";
 import { Alert, EmptyState, LoadingBlock, StatusBadge, formatDateTime } from "../../components/ui/index.js";
 
 /**
- * A month view built from AuraClave's own meetings.
+ * A month view of AuraClave's meetings, plus the Google Calendar events of
+ * anyone who has connected their account.
  *
- * There is no Google or Microsoft calendar sync: that needs OAuth clients and
- * consent screens that are not set up, so claiming it would be false. This
- * view shows what AuraClave actually knows about.
+ * Google entries are read-only here and are marked as such. Anything Google
+ * holds because AuraClave put it there is filtered out, or every mirrored
+ * meeting would appear twice on the same day.
  */
 export default function CalendarPage() {
   const { current } = useWorkspace();
@@ -22,6 +23,7 @@ export default function CalendarPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const [googleEvents, setGoogleEvents] = useState<GoogleCalendarEvent[]>([]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -42,6 +44,39 @@ export default function CalendarPage() {
     void load();
   }, [load]);
 
+  // Google events for the month on screen. Failure is silent on purpose: an
+  // unconnected or unreachable Google account must not break the calendar.
+  useEffect(() => {
+    const from = new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1);
+    const to = new Date(cursor.getFullYear(), cursor.getMonth() + 2, 0);
+    let active = true;
+
+    void (async () => {
+      try {
+        const result = await googleApi.events({ from: from.toISOString(), to: to.toISOString() });
+        if (active) setGoogleEvents(result.events.filter((event) => !event.fromAuraClave));
+      } catch {
+        if (active) setGoogleEvents([]);
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [cursor]);
+
+  const googleByDay = useMemo(() => {
+    const map = new Map<string, GoogleCalendarEvent[]>();
+    for (const event of googleEvents) {
+      if (!event.startsAt) continue;
+      const key = new Date(event.startsAt).toDateString();
+      const bucket = map.get(key) ?? [];
+      bucket.push(event);
+      map.set(key, bucket);
+    }
+    return map;
+  }, [googleEvents]);
+
   const byDay = useMemo(() => {
     const map = new Map<string, Meeting[]>();
     for (const meeting of meetings) {
@@ -57,13 +92,14 @@ export default function CalendarPage() {
 
   const weeks = useMemo(() => buildMonthGrid(cursor), [cursor]);
   const selected = selectedDay ? (byDay.get(selectedDay) ?? []) : [];
+  const selectedGoogle = selectedDay ? (googleByDay.get(selectedDay) ?? []) : [];
 
   return (
     <div className="ac-page">
       <div className="ac-page-head">
         <div>
           <h1 className="ac-h1">Calendar</h1>
-          <p>Meetings scheduled in AuraClave.</p>
+          <p>Meetings scheduled in AuraClave, and your Google Calendar if you have connected it.</p>
         </div>
         <div className="ac-row">
           <button
@@ -178,9 +214,25 @@ export default function CalendarPage() {
                           {meeting.title}
                         </span>
                       ))}
-                      {dayMeetings.length > 2 && (
+                      {(googleByDay.get(key) ?? []).slice(0, 1).map((event) => (
+                        <span
+                          key={event.id}
+                          className="ac-small ac-truncate"
+                          style={{
+                            padding: "1px 5px",
+                            borderRadius: 4,
+                            background: "var(--ac-surface-active)",
+                            color: "var(--ac-text-muted)",
+                            fontSize: 10
+                          }}
+                          title={`Google Calendar: ${event.title}`}
+                        >
+                          {event.title}
+                        </span>
+                      ))}
+                      {dayMeetings.length + (googleByDay.get(key)?.length ?? 0) > 3 && (
                         <span className="ac-small ac-dim" style={{ fontSize: 10 }}>
-                          +{dayMeetings.length - 2} more
+                          +{dayMeetings.length + (googleByDay.get(key)?.length ?? 0) - 3} more
                         </span>
                       )}
                     </div>
@@ -190,7 +242,7 @@ export default function CalendarPage() {
             </div>
           </div>
 
-          {selectedDay && selected.length > 0 && (
+          {selectedDay && (selected.length > 0 || selectedGoogle.length > 0) && (
             <section className="ac-panel">
               <div className="ac-panel-head">
                 <h2 className="ac-h3">{new Date(selectedDay).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</h2>
@@ -215,6 +267,38 @@ export default function CalendarPage() {
                         <Link className="ac-btn ac-btn-primary ac-btn-sm" to={`/meeting/${meeting.roomName}`}>
                           Join
                         </Link>
+                      )}
+                    </div>
+                  ))}
+
+                  {selectedGoogle.map((event) => (
+                    <div key={event.id} className="ac-list-row">
+                      <div className="ac-grow">
+                        <div className="ac-row" style={{ gap: 8 }}>
+                          <b>{event.title}</b>
+                          <span className="ac-badge">Google</span>
+                        </div>
+                        <div className="ac-small ac-dim">
+                          {event.allDay
+                            ? "All day"
+                            : event.startsAt
+                              ? new Date(event.startsAt).toLocaleTimeString(undefined, {
+                                  hour: "numeric",
+                                  minute: "2-digit"
+                                })
+                              : ""}
+                          {event.location ? ` · ${event.location}` : ""}
+                        </div>
+                      </div>
+                      {event.htmlLink && (
+                        <a
+                          className="ac-btn ac-btn-outline ac-btn-sm"
+                          href={event.htmlLink}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Open
+                        </a>
                       )}
                     </div>
                   ))}

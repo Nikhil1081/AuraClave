@@ -119,6 +119,39 @@ export const env = {
     }
   },
 
+  /**
+   * Where this API is reachable from the public internet. Google redirects the
+   * browser back here after consent, and the value has to match the authorised
+   * redirect URI in the Cloud Console character for character.
+   */
+  publicApiUrl: (optional("PUBLIC_API_URL") ?? `http://localhost:${num("PORT", 5000)}`).replace(/\/$/, ""),
+
+  google: {
+    clientId: optional("GOOGLE_CLIENT_ID"),
+    clientSecret: optional("GOOGLE_CLIENT_SECRET"),
+    get redirectUri(): string {
+      return optional("GOOGLE_REDIRECT_URI") ?? `${env.publicApiUrl}/api/v1/integrations/google/callback`;
+    },
+    /**
+     * Key for encrypting stored Google refresh tokens at rest.
+     *
+     * Derived from JWT_SECRET by default so there is no extra variable to set,
+     * but separated by HKDF so the two never share key material. Set
+     * GOOGLE_TOKEN_KEY explicitly to decouple them — otherwise rotating
+     * JWT_SECRET makes stored Google tokens undecryptable and everyone has to
+     * reconnect their account, which is recoverable but worth knowing.
+     */
+    get tokenKey(): Buffer {
+      const explicit = optional("GOOGLE_TOKEN_KEY");
+      if (explicit) return crypto.createHash("sha256").update(explicit).digest();
+      // hkdfSync returns an ArrayBuffer; the cipher wants a Buffer view of it.
+      return Buffer.from(crypto.hkdfSync("sha256", env.jwt.accessSecret, "auraclave.google", "token-encryption", 32));
+    },
+    get configured() {
+      return Boolean(this.clientId && this.clientSecret);
+    }
+  },
+
   smtp: {
     host: optional("SMTP_HOST"),
     port: num("SMTP_PORT", 587),

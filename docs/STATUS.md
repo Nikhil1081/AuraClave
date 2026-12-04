@@ -200,6 +200,40 @@ with a test are marked.
 
 ---
 
+## 3b. Google Workspace integration
+
+Calendar, Drive and Google sign-in, behind `GOOGLE_CLIENT_ID` and
+`GOOGLE_CLIENT_SECRET`. Unset, every surface reports itself unavailable with
+the variable names, the same as LiveKit and Groq — nothing half-works.
+
+- **Calendar.** A scheduled meeting is mirrored into the host's Google Calendar
+  with its join link, updated when the meeting changes and removed when it is
+  cancelled. Every sync is best-effort and never blocks scheduling. The Calendar
+  page merges the person's Google events, filtering out the ones AuraClave put
+  there so nothing appears twice.
+- **Drive.** `drive.file` only, so AuraClave can touch nothing but the files it
+  creates. Meeting history can save notes and transcript as one document.
+- **Sign in with Google.** Links by Google's subject id, falling back to a
+  *verified* email address — an unverified one is refused, or registering a
+  Google account with someone else's address would walk into their account. A
+  new account is created with no password and signs in through Google until the
+  person sets one via password reset.
+
+Security notes worth keeping in mind when changing this:
+
+- Refresh tokens are encrypted at rest with AES-256-GCM
+  (`utils/secretBox.ts`), not stored in plaintext. The key derives from
+  `JWT_SECRET` via HKDF unless `GOOGLE_TOKEN_KEY` is set — so rotating
+  `JWT_SECRET` forces everyone to reconnect Google.
+- The OAuth `state` is a signed, ten-minute JWT. Without it, anyone could hand
+  the callback their own authorisation code and have it linked to whichever
+  account happened to be signed in.
+- The sign-in callback mints a single-use, two-minute handoff code rather than
+  putting a session token in a redirect URL, where it would land in browser
+  history, the `Referer` header and any proxy log in between.
+
+---
+
 ## 4. Known limitations
 
 ### Needs a credential you hold
@@ -213,9 +247,8 @@ with a test are marked.
 
 ### Not implemented
 
-- **External calendar sync.** No Google or Microsoft integration. The Calendar
-  page shows AuraClave meetings only and says so on the page. Implementing it
-  needs OAuth clients, consent screens and verified scopes.
+- **Microsoft / Outlook calendar sync.** Not implemented. Google is (see
+  below); Microsoft would need its own app registration and consent.
 - **Meeting recording.** The `Meeting.recording` fields and the LiveKit
   `egress_ended` webhook handler exist, but no egress is ever started. Needs a
   LiveKit Egress configuration and somewhere to store the output.
@@ -250,7 +283,7 @@ with a test are marked.
 
 ### Test coverage
 
-145 specs. 79 run with no database and pass. 66 integration specs covering the
+162 specs. 96 run with no database and pass. 66 integration specs covering the
 acceptance-criteria flows are written and gated on `MONGODB_TEST_URI`, and are
 **unverified** — the environment this was built in blocks MongoDB's binary
 downloads, so no mongod could be started. Run them before trusting the

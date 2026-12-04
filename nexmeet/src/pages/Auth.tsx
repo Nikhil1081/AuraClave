@@ -1,8 +1,10 @@
-import { useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Eye, EyeOff, LockKeyhole, Mail, UserRound } from "lucide-react";
 import Brand from "../components/Brand";
 import { useAuth } from "../contexts/AuthContext";
+import { googleApi } from "../api/index.js";
+import GoogleButton from "../components/forms/GoogleButton";
 
 export default function Auth() {
   const [mode, setMode] = useState<"login" | "signup">("login");
@@ -12,11 +14,61 @@ export default function Auth() {
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const { signIn, signUp } = useAuth();
+  const { signIn, signUp, refresh: refreshSession } = useAuth();
+  /** Guards against the handoff code being redeemed twice in StrictMode. */
+  const redeeming = useRef(false);
   // Protected stashes where the user was headed, so sign-in returns them there.
   const destination = (location.state as { from?: string } | null)?.from ?? "/app";
+
+  // Google sends the browser back to /auth carrying a one-time code. Trade it
+  // for a session straight away, then strip it from the URL so it is not left
+  // sitting in history even though it is already spent.
+  useEffect(() => {
+    const code = searchParams.get("code");
+    const outcome = searchParams.get("google");
+
+    if (outcome === "denied") {
+      setMessage("Google sign-in was cancelled.");
+      setSearchParams({}, { replace: true });
+      return;
+    }
+    if (outcome === "error") {
+      setMessage(searchParams.get("reason") || "Google sign-in did not complete.");
+      setSearchParams({}, { replace: true });
+      return;
+    }
+    if (outcome !== "signin" || !code || redeeming.current) return;
+
+    redeeming.current = true;
+    setBusy(true);
+    void (async () => {
+      try {
+        await googleApi.completeSignIn(code);
+        await refreshSession();
+        setSearchParams({}, { replace: true });
+        navigate(destination, { replace: true });
+      } catch (error) {
+        setMessage(error instanceof Error ? error.message : "Google sign-in did not complete.");
+        setSearchParams({}, { replace: true });
+        redeeming.current = false;
+      } finally {
+        setBusy(false);
+      }
+    })();
+  }, [searchParams, setSearchParams, navigate, destination, refreshSession]);
+
+  async function startGoogle() {
+    setMessage("");
+    try {
+      const { url } = await googleApi.signInUrl();
+      window.location.assign(url);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Google sign-in is not available right now.");
+    }
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -125,6 +177,12 @@ export default function Auth() {
               <ArrowRight size={17} />
             </button>
           </form>
+
+          <GoogleButton
+            label={mode === "login" ? "Sign in with Google" : "Sign up with Google"}
+            disabled={busy}
+            onClick={startGoogle}
+          />
           <p className="switch-auth">
             {mode === "login" ? "New to AuraClave?" : "Already have an account?"}{" "}
             <button

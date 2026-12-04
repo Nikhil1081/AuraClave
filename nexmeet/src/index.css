@@ -3518,3 +3518,36 @@
   margin-left: 2px;
   line-height: 1;
 }
+
+/* Sign in with Google, on the auth panel. */
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0 16px;
+  color: #6b7589;
+  font-size: 11px;
+}
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: #ffffff14;
+}
+
+/* White with a dark label: Google's brand guidance for the sign-in button, and
+   it reads as a third-party action rather than one of AuraClave's own. */
+.button.google {
+  background: #ffffff;
+  color: #1f1f1f;
+  border-color: #dadce0;
+  font-weight: 600;
+}
+.button.google:hover {
+  background: #f6f8fc;
+  box-shadow: 0 6px 20px #00000040;
+}
+.button.google svg {
+  flex-shrink: 0;
+}

@@ -11,15 +11,20 @@ import {
 } from "../../api/index.js";
 import { Alert, Avatar, Field, LoadingBlock, Modal } from "../../components/ui/index.js";
 import InviteMemberModal, { type InviteResult, type InviteRole } from "../../components/forms/InviteMemberModal.js";
+import GoogleConnectionPanel from "../../components/forms/GoogleConnectionPanel.js";
 
-type Tab = "profile" | "notifications" | "ai" | "workspace" | "server";
+type Tab = "profile" | "connections" | "notifications" | "ai" | "workspace" | "server";
 
 export default function SettingsPage() {
   const { user, settings, updateProfile, updateSettings } = useAuth();
   const { current } = useWorkspace();
   const { theme, setTheme } = useTheme();
 
-  const [tab, setTab] = useState<Tab>("profile");
+  // Google's callback lands here with ?google=..., so open the tab that shows
+  // the outcome rather than leaving the result on a tab nobody is looking at.
+  const [tab, setTab] = useState<Tab>(() =>
+    new URLSearchParams(window.location.search).has("google") ? "connections" : "profile"
+  );
   const [fullName, setFullName] = useState(user?.fullName ?? "");
   const [title, setTitle] = useState(user?.title ?? "");
   const [avatarUrl, setAvatarUrl] = useState(user?.avatarUrl ?? "");
@@ -134,6 +139,7 @@ export default function SettingsPage() {
 
   const TABS: { key: Tab; label: string }[] = [
     { key: "profile", label: "Profile" },
+    { key: "connections", label: "Connections" },
     { key: "notifications", label: "Notifications" },
     { key: "ai", label: "AI and privacy" },
     { key: "workspace", label: "Workspace" },
@@ -247,6 +253,17 @@ export default function SettingsPage() {
             </div>
           </section>
         </div>
+      )}
+
+      {tab === "connections" && (
+        <section className="ac-panel">
+          <div className="ac-panel-head">
+            <h2 className="ac-h3">Connected accounts</h2>
+          </div>
+          <div className="ac-panel-body">
+            <GoogleConnectionPanel />
+          </div>
+        </section>
       )}
 
       {tab === "notifications" && (

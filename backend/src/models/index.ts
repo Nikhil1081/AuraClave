@@ -20,3 +20,5 @@ export { Task, type ITask } from "./Task.js";
 export { Notification, type INotification } from "./Notification.js";
 export { FileAsset, type IFileAsset } from "./FileAsset.js";
 export { AuditLog, type IAuditLog } from "./AuditLog.js";
+export { GoogleAccount, type IGoogleAccount } from "./GoogleAccount.js";
+export { AuthHandoff, type IAuthHandoff } from "./AuthHandoff.js";

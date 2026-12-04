@@ -21,6 +21,8 @@ export interface IMeeting extends Document {
   actualEnd?: Date;
   durationSeconds?: number;
   invitees: Types.ObjectId[];
+  /** Google Calendar event this meeting is mirrored to, if the host linked one. */
+  googleEventId?: string;
   access: {
     openToAll: boolean;
     waitingRoomEnabled: boolean;
@@ -77,6 +79,7 @@ const meetingSchema = new Schema<IMeeting>(
     actualEnd: { type: Date },
     durationSeconds: { type: Number, min: 0 },
     invitees: [{ type: Schema.Types.ObjectId, ref: "User" }],
+    googleEventId: { type: String },
     access: {
       openToAll: { type: Boolean, default: true },
       waitingRoomEnabled: { type: Boolean, default: false },

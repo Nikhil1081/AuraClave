@@ -33,6 +33,7 @@ import {
 } from "../services/meeting.service.js";
 import { notifyMany } from "../services/notification.service.js";
 import { recordAudit } from "../services/audit.service.js";
+import * as calendarSync from "../services/calendarSync.service.js";
 import { realtime } from "../sockets/registry.js";
 import { SOCKET_EVENTS } from "../sockets/rooms.js";
 
@@ -246,6 +247,10 @@ export async function schedule(req: Request, res: Response) {
     req
   );
 
+  // Not awaited: the meeting exists either way, and Google being slow or
+  // unreachable must not make scheduling one feel slow or fail.
+  void calendarSync.pushMeeting(meeting._id);
+
   return created(res, serializeMeeting(meeting, String(user._id)));
 }
 
@@ -404,6 +409,8 @@ export async function update(req: Request, res: Response) {
   realtime.toMeeting(String(meeting._id), SOCKET_EVENTS.MEETING_UPDATED, { meeting: payload });
   recordAudit({ action: "meeting.updated", workspace: meeting.workspace, targetKind: "Meeting", targetId: meeting._id }, req);
 
+  void calendarSync.pushMeeting(meeting._id);
+
   return ok(res, payload);
 }
 
@@ -432,6 +439,8 @@ export async function cancel(req: Request, res: Response) {
     status: "cancelled"
   });
   recordAudit({ action: "meeting.cancelled", workspace: meeting.workspace, targetKind: "Meeting", targetId: meeting._id }, req);
+
+  void calendarSync.removeMeeting(meeting._id);
 
   return ok(res, { cancelled: true });
 }

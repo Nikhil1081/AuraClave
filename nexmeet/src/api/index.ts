@@ -616,3 +616,74 @@ export const healthApi = {
     };
   }
 };
+
+export type GoogleStatus = {
+  configured: boolean;
+  connected: boolean;
+  email: string | null;
+  scopes: string[];
+  calendarSyncEnabled: boolean;
+  lastCalendarSyncAt: string | null;
+  canUseCalendar: boolean;
+  canUseDrive: boolean;
+};
+
+export type GoogleCalendarEvent = {
+  id: string;
+  title: string;
+  startsAt: string | null;
+  endsAt: string | null;
+  allDay: boolean;
+  htmlLink?: string;
+  location?: string;
+  fromAuraClave: boolean;
+};
+
+export const googleApi = {
+  status() {
+    return requestData<GoogleStatus>("/integrations/google/status");
+  },
+
+  /** Returns the Google consent URL for the caller to send the browser to. */
+  authorizeUrl() {
+    return requestData<{ url: string }>("/integrations/google/authorize");
+  },
+
+  signInUrl() {
+    return requestData<{ url: string }>("/integrations/google/signin", { anonymous: true });
+  },
+
+  /** Trades the one-time code from the redirect for a real session. */
+  async completeSignIn(code: string) {
+    const session = await requestData<Session>("/integrations/google/signin/complete", {
+      method: "POST",
+      body: { code },
+      anonymous: true
+    });
+    return adoptSession(session);
+  },
+
+  events(range: { from: string; to: string }) {
+    const params = new URLSearchParams(range);
+    return requestData<{ connected: boolean; events: GoogleCalendarEvent[]; reason?: string }>(
+      `/integrations/google/calendar/events?${params.toString()}`
+    );
+  },
+
+  exportMeeting(meetingId: string) {
+    return requestData<{ fileId: string; link: string }>(`/integrations/google/drive/meetings/${meetingId}`, {
+      method: "POST"
+    });
+  },
+
+  setCalendarSync(calendarSyncEnabled: boolean) {
+    return requestData<{ calendarSyncEnabled: boolean }>("/integrations/google/settings", {
+      method: "PATCH",
+      body: { calendarSyncEnabled }
+    });
+  },
+
+  disconnect() {
+    return requestData("/integrations/google", { method: "DELETE" });
+  }
+};

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Bot, Check, FileText, History, Sparkles, TriangleAlert, Users, X } from "lucide-react";
+import { Bot, Check, FileText, FolderOpen, History, Sparkles, TriangleAlert, Users, X } from "lucide-react";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import {
   aiApi,
   ApiError,
+  googleApi,
   meetingApi,
   type Meeting,
   type MeetingSummary,
@@ -37,7 +38,22 @@ export default function MeetingHistoryPage() {
   const [attendance, setAttendance] = useState<Awaited<ReturnType<typeof meetingApi.attendance>> | null>(null);
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
-  const [busy, setBusy] = useState<"summary" | "actions" | null>(null);
+  const [busy, setBusy] = useState<"summary" | "actions" | "drive" | null>(null);
+  const [driveLink, setDriveLink] = useState("");
+  const [googleReady, setGoogleReady] = useState(false);
+
+  // Whether to offer "Save to Drive" at all. Showing a button that always
+  // errors because the scope was never granted is worse than not showing it.
+  useEffect(() => {
+    void (async () => {
+      try {
+        const status = await googleApi.status();
+        setGoogleReady(status.connected && status.canUseDrive);
+      } catch {
+        setGoogleReady(false);
+      }
+    })();
+  }, []);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -84,6 +100,23 @@ export default function MeetingHistoryPage() {
     const meetingId = searchParams.get("meeting");
     if (meetingId) void openMeeting(meetingId);
   }, [searchParams, openMeeting]);
+
+  async function saveToDrive() {
+    if (!selected) return;
+    setBusy("drive");
+    setError("");
+    setNotice("");
+    setDriveLink("");
+    try {
+      const result = await googleApi.exportMeeting(selected.id);
+      setDriveLink(result.link);
+      setNotice("Saved to your Google Drive.");
+    } catch (driveError) {
+      setError(driveError instanceof Error ? driveError.message : "Could not save this to Drive.");
+    } finally {
+      setBusy(null);
+    }
+  }
 
   async function generateSummary() {
     if (!selected) return;
@@ -282,6 +315,23 @@ export default function MeetingHistoryPage() {
                       <Bot size={15} />
                       {busy === "actions" ? "Reading…" : "Extract action items"}
                     </button>
+                    {googleReady && (
+                      <button
+                        type="button"
+                        className="ac-btn ac-btn-outline"
+                        onClick={() => void saveToDrive()}
+                        disabled={busy !== null}
+                        title="Save the notes and transcript to your Google Drive"
+                      >
+                        <FolderOpen size={15} />
+                        {busy === "drive" ? "Saving…" : "Save to Drive"}
+                      </button>
+                    )}
+                    {driveLink && (
+                      <a className="ac-btn ac-btn-ghost ac-btn-sm" href={driveLink} target="_blank" rel="noreferrer">
+                        Open in Drive
+                      </a>
+                    )}
                   </div>
                 </div>
               </div>

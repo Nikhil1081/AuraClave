@@ -12,6 +12,7 @@ import notificationRoutes from "./notification.routes.js";
 import fileRoutes from "./file.routes.js";
 import aiRoutes from "./ai.routes.js";
 import searchRoutes from "./search.routes.js";
+import googleRoutes from "./google.routes.js";
 import adminRoutes from "./admin.routes.js";
 import dashboardRoutes from "./dashboard.routes.js";
 
@@ -23,6 +24,7 @@ router.use("/meetings", meetingRoutes);
 router.use("/notifications", notificationRoutes);
 router.use("/ai", aiRoutes);
 router.use("/search", searchRoutes);
+router.use("/integrations/google", googleRoutes);
 
 // Nested under a workspace, which is where the role check happens.
 router.use("/workspaces/:workspaceId/teams", teamRoutes);
