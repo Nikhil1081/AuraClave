@@ -1110,7 +1110,7 @@ export default function AuraWeaveConference({
             <div className="controls-group">
               <button
                 type="button"
-                className={`control-btn ${isAudioMuted ? "danger" : ""}`}
+                className={`control-btn tint-mic ${isAudioMuted ? "danger" : ""}`}
                 onClick={toggleAudio}
                 title={isAudioMuted ? "Unmute microphone" : "Mute microphone"}
                 aria-label={isAudioMuted ? "Unmute microphone" : "Mute microphone"}
@@ -1121,7 +1121,7 @@ export default function AuraWeaveConference({
 
               <button
                 type="button"
-                className={`control-btn ${isVideoMuted ? "danger" : ""}`}
+                className={`control-btn tint-cam ${isVideoMuted ? "danger" : ""}`}
                 onClick={toggleVideo}
                 title={isVideoMuted ? "Start camera" : "Stop camera"}
                 aria-label={isVideoMuted ? "Start camera" : "Stop camera"}
@@ -1132,7 +1132,7 @@ export default function AuraWeaveConference({
 
               <button
                 type="button"
-                className={`control-btn ${isScreenSharing ? "accent" : ""}`}
+                className={`control-btn tint-share ${isScreenSharing ? "accent" : ""}`}
                 onClick={toggleScreenShare}
                 title="Share Screen to all attendees"
                 aria-label={isScreenSharing ? "Stop sharing screen" : "Share screen"}
@@ -1148,7 +1148,7 @@ export default function AuraWeaveConference({
             <div className="controls-group">
               <button
                 type="button"
-                className="control-btn"
+                className="control-btn tint-layout"
                 onClick={() =>
                   setLayoutMode((current) =>
                     current === "gallery"
@@ -1171,7 +1171,7 @@ export default function AuraWeaveConference({
 
               <button
                 type="button"
-                className={`control-btn ${captionsEnabled ? "accent" : ""}`}
+                className={`control-btn tint-captions ${captionsEnabled ? "accent" : ""}`}
                 onClick={() => setCaptionsEnabled(!captionsEnabled)}
                 title="Capture live transcript"
                 aria-label="Toggle live transcript captions"
@@ -1182,7 +1182,7 @@ export default function AuraWeaveConference({
 
               <button
                 type="button"
-                className={`control-btn ${isRecording ? "danger recording-pulse" : ""}`}
+                className={`control-btn tint-record ${isRecording ? "danger recording-pulse" : ""}`}
                 onClick={toggleRecording}
                 title="Meeting Recorder"
                 aria-label={isRecording ? "Stop recording" : "Start recording"}
@@ -1193,7 +1193,7 @@ export default function AuraWeaveConference({
 
               <button
                 type="button"
-                className={`control-btn ${showChat ? "accent" : ""}`}
+                className={`control-btn tint-chat ${showChat ? "accent" : ""}`}
                 onClick={() => {
                   setShowChat(!showChat);
                   setUnreadChatCount(0);
@@ -1210,7 +1210,7 @@ export default function AuraWeaveConference({
 
               <button
                 type="button"
-                className={`control-btn${engagementOpen ? " toolbar-active" : ""}`}
+                className={`control-btn tint-polls${engagementOpen ? " accent" : ""}`}
                 onClick={() => setEngagementOpen((open) => !open)}
                 title="Polls and Q&A"
                 aria-label="Polls and questions"
@@ -1249,7 +1249,7 @@ export default function AuraWeaveConference({
               {isHost && (
                 <button
                   type="button"
-                  className={`control-btn${streaming ? " streaming-on" : ""}`}
+                  className={`control-btn tint-stream${streaming ? " streaming-on" : ""}`}
                   onClick={() => setStreamOpen(true)}
                   title="Share a view-only link so people can watch without joining"
                   aria-label="Live stream"
