@@ -12,11 +12,16 @@ import {
   moderationSchema,
   rsvpSchema,
   scheduleMeetingSchema,
+  answerQuestionSchema,
+  askQuestionSchema,
+  createPollSchema,
   streamingSchema,
   updateMeetingSchema,
+  voteSchema,
   watchSchema
 } from "../validators/meeting.validator.js";
 import * as controller from "../controllers/meeting.controller.js";
+import * as engagement from "../controllers/engagement.controller.js";
 
 const router = Router();
 
@@ -84,5 +89,48 @@ router.post(
 
 router.get("/:meetingId/live-participants", validate({ params: idParam("meetingId") }), asyncHandler(controller.liveParticipants));
 router.get("/:meetingId/attendance", validate({ params: idParam("meetingId") }), asyncHandler(controller.attendance));
+
+/* Polls and Q&A. Creating and closing a poll, and answering a question, are
+   host-only; voting, asking and upvoting are open to anyone in the meeting. */
+const pollParams = idParam("meetingId").extend({ pollId: idParam("pollId").shape.pollId });
+const questionParams = idParam("meetingId").extend({ questionId: idParam("questionId").shape.questionId });
+
+router.get("/:meetingId/polls", validate({ params: idParam("meetingId") }), asyncHandler(engagement.listPolls));
+router.post(
+  "/:meetingId/polls",
+  writeLimiter,
+  validate({ params: idParam("meetingId"), body: createPollSchema }),
+  asyncHandler(engagement.createPoll)
+);
+router.post(
+  "/:meetingId/polls/:pollId/vote",
+  validate({ params: pollParams, body: voteSchema }),
+  asyncHandler(engagement.vote)
+);
+router.post(
+  "/:meetingId/polls/:pollId/close",
+  writeLimiter,
+  validate({ params: pollParams }),
+  asyncHandler(engagement.closePoll)
+);
+
+router.get("/:meetingId/questions", validate({ params: idParam("meetingId") }), asyncHandler(engagement.listQuestions));
+router.post(
+  "/:meetingId/questions",
+  writeLimiter,
+  validate({ params: idParam("meetingId"), body: askQuestionSchema }),
+  asyncHandler(engagement.askQuestion)
+);
+router.post(
+  "/:meetingId/questions/:questionId/upvote",
+  validate({ params: questionParams }),
+  asyncHandler(engagement.toggleUpvote)
+);
+router.post(
+  "/:meetingId/questions/:questionId/answer",
+  writeLimiter,
+  validate({ params: questionParams, body: answerQuestionSchema }),
+  asyncHandler(engagement.answerQuestion)
+);
 
 export default router;

@@ -103,3 +103,25 @@ export const watchSchema = z.object({
   key: z.string().min(10).max(200),
   displayName: z.string().max(60).optional()
 });
+
+/** Creating a poll. Options are trimmed and emptied-out ones dropped server-side. */
+export const createPollSchema = z.object({
+  question: z.string().trim().min(3).max(300),
+  options: z.array(z.string().max(160)).min(2).max(10),
+  anonymous: z.boolean().optional()
+});
+
+export const voteSchema = z.object({
+  optionId: z.string().regex(/^[a-f\d]{24}$/i, "Not a valid option.")
+});
+
+export const askQuestionSchema = z.object({
+  body: z.string().trim().min(2).max(1000),
+  anonymous: z.boolean().optional()
+});
+
+/** Either an answer or an explicit dismissal; the controller enforces one. */
+export const answerQuestionSchema = z.object({
+  answer: z.string().trim().max(2000).optional(),
+  dismiss: z.boolean().optional()
+});

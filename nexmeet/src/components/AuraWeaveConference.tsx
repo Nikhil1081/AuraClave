@@ -33,7 +33,8 @@ import {
   ChevronUp,
   Edit2,
   CircleSlash,
-  Radio as RadioIcon
+  Radio as RadioIcon,
+  BarChart3
 } from "lucide-react";
 import Brand from "./Brand";
 import ShareMeetingModal from "./ShareMeetingModal";
@@ -44,6 +45,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { useLanguage } from "../contexts/LanguageContext";
 import { aiApi, meetingApi } from "../api/index.js";
 import { Field, Modal } from "./ui/index.js";
+import MeetingEngagementPanel from "./MeetingEngagementPanel.js";
 import { useSocketEvent } from "../hooks/useSocketEvent.js";
 import { SOCKET_EVENTS } from "../lib/socket.js";
 
@@ -77,6 +79,7 @@ export default function AuraWeaveConference({
   const [streamBusy, setStreamBusy] = useState(false);
   const [streamError, setStreamError] = useState("");
   const [watchCopied, setWatchCopied] = useState(false);
+  const [engagementOpen, setEngagementOpen] = useState(false);
   const meetingPageRef = useRef<HTMLDivElement>(null);
 
   // Custom Meeting Name State
@@ -776,7 +779,7 @@ export default function AuraWeaveConference({
       </header>
 
       {/* Main Content Area */}
-      <div className={`meeting-content ${showChat ? "with-chat" : ""}`}>
+      <div className={`meeting-content ${showChat || engagementOpen ? "with-chat" : ""}`}>
         <div className="meeting-stage-area">
           {reactions.length > 0 && (
             <div className="meeting-reactions" aria-live="polite">
@@ -1002,6 +1005,14 @@ export default function AuraWeaveConference({
           )}
         </div>
 
+        {engagementOpen && meetingId && (
+          <MeetingEngagementPanel
+            meetingId={meetingId}
+            isHost={isHost}
+            onClose={() => setEngagementOpen(false)}
+          />
+        )}
+
         {/* In-Meeting Real-Time Chat Drawer */}
         {showChat && (
           <aside className="meeting-chat-drawer">
@@ -1195,6 +1206,17 @@ export default function AuraWeaveConference({
                 {unreadChatCount > 0 && (
                   <span className="chat-unread-badge">{unreadChatCount}</span>
                 )}
+              </button>
+
+              <button
+                type="button"
+                className={`control-btn${engagementOpen ? " toolbar-active" : ""}`}
+                onClick={() => setEngagementOpen((open) => !open)}
+                title="Polls and Q&A"
+                aria-label="Polls and questions"
+              >
+                <BarChart3 size={isCompactToolbar ? 19 : 20} />
+                <span className="btn-label">Polls</span>
               </button>
 
               <button

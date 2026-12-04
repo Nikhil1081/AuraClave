@@ -22,3 +22,5 @@ export { FileAsset, type IFileAsset } from "./FileAsset.js";
 export { AuditLog, type IAuditLog } from "./AuditLog.js";
 export { GoogleAccount, type IGoogleAccount } from "./GoogleAccount.js";
 export { AuthHandoff, type IAuthHandoff } from "./AuthHandoff.js";
+export { MeetingPoll, type IMeetingPoll } from "./MeetingPoll.js";
+export { MeetingQuestion, type IMeetingQuestion } from "./MeetingQuestion.js";

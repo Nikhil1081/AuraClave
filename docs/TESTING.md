@@ -1,6 +1,6 @@
 # AuraClave testing report
 
-168 specs. **102 pass. 66 are written but unverified**, for the reason in
+184 specs. **118 pass. 66 are written but unverified**, for the reason in
 section 3 — read that before relying on them.
 
 ```bash
@@ -14,11 +14,11 @@ cd ../nexmeet && npm run typecheck && npm run build
 
 ---
 
-## 1. What passes now (102 specs)
+## 1. What passes now (118 specs)
 
 No database needed. These run in about 5 seconds.
 
-### Unit — 50 specs
+### Unit — 66 specs
 
 | File | Covers |
 |---|---|

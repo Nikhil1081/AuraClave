@@ -254,6 +254,28 @@ rather than by hiding buttons in the UI.
 
 ---
 
+## 3d. Polls and Q&A
+
+A panel beside the meeting stage. No external service, so nothing to configure.
+
+- **Polls.** The host opens one; anyone in the meeting votes. One vote each —
+  changing it replaces rather than appends. While a poll is open only the host
+  sees the tally, because showing a running count to voters turns a poll into a
+  bandwagon. Everyone sees the result once it closes.
+- **Q&A.** Anyone asks, anyone upvotes, the host answers or dismisses. The list
+  is ordered by upvotes then recency, so it reads as a queue of what to answer.
+- **Anonymity is real.** On an anonymous poll nobody learns who voted for what,
+  the host included, because the promise made to voters was unqualified. An
+  anonymous question names its asker to no one. Both are enforced in the
+  serializer, so there is nothing to uncover in the network tab, and both are
+  pinned by `__tests__/unit/engagement.test.ts`.
+
+The backend and frontend each keep their own copy of the socket event names.
+A mismatch there fails nothing and throws nothing — the listener just never
+fires — so `__tests__/unit/socketEvents.test.ts` compares the two files.
+
+---
+
 ## 4. Known limitations
 
 ### Needs a credential you hold
@@ -279,8 +301,6 @@ rather than by hiding buttons in the UI.
 - **Background blur and virtual backgrounds.** Not implemented. Needs
   `@livekit/track-processors` and a visible performance budget.
 - **Breakout rooms.** Not implemented. Needs multi-room token orchestration.
-- **Polls and Q&A.** Not implemented. Both are a model, a few socket events and
-  a panel; no external service needed.
 - **RTMP streaming** to YouTube or similar. Needs LiveKit Egress, which is
   billed. View-only streaming inside AuraClave is implemented instead (below).
 - **Collaborative whiteboard.** Not implemented. Needs a CRDT or a
@@ -311,7 +331,7 @@ rather than by hiding buttons in the UI.
 
 ### Test coverage
 
-168 specs. 102 run with no database and pass. 66 integration specs covering the
+184 specs. 118 run with no database and pass. 66 integration specs covering the
 acceptance-criteria flows are written and gated on `MONGODB_TEST_URI`, and are
 **unverified** — the environment this was built in blocks MongoDB's binary
 downloads, so no mongod could be started. Run them before trusting the

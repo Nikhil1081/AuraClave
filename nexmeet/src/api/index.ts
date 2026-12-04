@@ -709,3 +709,64 @@ export const googleApi = {
     return requestData("/integrations/google", { method: "DELETE" });
   }
 };
+
+export type Poll = {
+  id: string;
+  question: string;
+  anonymous: boolean;
+  status: "open" | "closed";
+  createdAt: string;
+  closedAt: string | null;
+  /** null while the poll is open and you are not the host. */
+  totalVotes: number | null;
+  myOptionId: string | null;
+  options: { id: string; text: string; votes: number | null }[];
+};
+
+export type MeetingQuestion = {
+  id: string;
+  body: string;
+  anonymous: boolean;
+  askedByMe: boolean;
+  asker: { fullName: string; avatarUrl: string } | null;
+  upvotes: number;
+  upvotedByMe: boolean;
+  answer: string | null;
+  answeredAt: string | null;
+  dismissed: boolean;
+  createdAt: string;
+};
+
+export const engagementApi = {
+  polls(meetingId: string) {
+    return requestData<Poll[]>(`/meetings/${meetingId}/polls`);
+  },
+  createPoll(meetingId: string, input: { question: string; options: string[]; anonymous?: boolean }) {
+    return requestData<Poll>(`/meetings/${meetingId}/polls`, { method: "POST", body: input });
+  },
+  vote(meetingId: string, pollId: string, optionId: string) {
+    return requestData<Poll>(`/meetings/${meetingId}/polls/${pollId}/vote`, {
+      method: "POST",
+      body: { optionId }
+    });
+  },
+  closePoll(meetingId: string, pollId: string) {
+    return requestData<Poll>(`/meetings/${meetingId}/polls/${pollId}/close`, { method: "POST" });
+  },
+
+  questions(meetingId: string) {
+    return requestData<MeetingQuestion[]>(`/meetings/${meetingId}/questions`);
+  },
+  ask(meetingId: string, input: { body: string; anonymous?: boolean }) {
+    return requestData<MeetingQuestion>(`/meetings/${meetingId}/questions`, { method: "POST", body: input });
+  },
+  upvote(meetingId: string, questionId: string) {
+    return requestData<MeetingQuestion>(`/meetings/${meetingId}/questions/${questionId}/upvote`, { method: "POST" });
+  },
+  answer(meetingId: string, questionId: string, input: { answer?: string; dismiss?: boolean }) {
+    return requestData<MeetingQuestion>(`/meetings/${meetingId}/questions/${questionId}/answer`, {
+      method: "POST",
+      body: input
+    });
+  }
+};
