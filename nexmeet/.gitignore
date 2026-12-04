@@ -4,5 +4,10 @@ dist
 .env
 .env.*
 !.env.example
+# Holds VITE_API_URL only, which is public by definition — it is compiled
+# into the bundle and visible to anyone who opens the page. It has to be
+# committed or a CI build (Vercel, Firebase) has no API URL and the client
+# falls back to same-origin, where every POST hits the static host as a 405.
+!.env.production
 .DS_Store
 *.log
