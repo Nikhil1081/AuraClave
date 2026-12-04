@@ -121,6 +121,71 @@ These were live defects in `main`, not regressions introduced here.
     `/api/livekit/token` and `/api/room/:name/*`, so joining would have 404'd
     after the migration.
 
+### Second audit pass
+
+Found by reading the code after 2.0 shipped. Verified by inspection; the ones
+with a test are marked.
+
+12. **Opening a chat thread from a URL spun in a render loop.** The effect that
+    syncs `?channel=` into state built a new target object every run and also
+    depended on that state, so it re-triggered itself without end — refetching
+    the thread and rejoining the socket room on every pass. The thread is now
+    identified by kind and id only, the display name is derived at render, and
+    the updater returns the existing object when nothing changed so React bails
+    out. The URL is now the single source of truth, which also fixes the mobile
+    back button, which previously reopened the thread it had just closed.
+
+13. **The channel list fetched every message in every channel.** The unread
+    aggregation grouped messages with `$push` and filtered them in Node, so one
+    sidebar render transferred a channel's whole history and would eventually
+    breach the 16MB cap on an aggregation result. Replaced by an `$or` of
+    per-channel windows with `$sum`, in `services/unread.service.ts`, shared
+    with the dashboard and the conversation list — which each previously issued
+    one `countDocuments` per membership. Covered by `__tests__/unit/unread.test.ts`.
+
+14. **A reaction added by two people at once split into two buckets.** The
+    handler decided from a document read moments earlier, so two people
+    reacting with the same new emoji each saw no bucket and each pushed one.
+    The create is now guarded by `"reactions.emoji": { $ne: emoji }`, which
+    makes it a compare-and-set; whoever loses joins the winner's bucket.
+
+15. **`firstJoinedAt` recorded the most recent join, not the first.** It used
+    `$max` against the current time, which always wins. Now `$min`. `actualStart`
+    had the same flaw when an ended meeting was reopened.
+
+16. **Real-time updates stopped silently after a reconnect.** Two causes.
+    `useSocketEvent` read the socket instance and returned early when there was
+    none, and since the effect depended only on the event name it never retried
+    — a component mounted before the connection existed received nothing for as
+    long as it lived. And Socket.IO rooms belong to a connection:
+    `connectionStateRecovery` restores them only inside its two-minute window
+    and only while the server still holds the session, so after a redeploy or a
+    sleeping instance the client reconnected into no rooms and never re-joined.
+    The socket module now owns both registries and reapplies them on connect.
+
+17. **Searching people fired a request per keystroke and could show stale
+    results.** No debounce, and no guard against responses arriving out of
+    order, so a slow reply for "al" could land after "alex" and leave the list
+    disagreeing with the box. Now debounced with a request-id guard.
+
+18. **The dashboard's unread notification count was wrong.** It counted unread
+    among the ten notifications fetched for the activity feed rather than
+    counting the collection.
+
+19. **Search pushed a history entry per keystroke.** Leaving the page took as
+    many Back presses as the query had characters. Now replaces.
+
+20. **The send button never disabled.** A regression from extracting the
+    composer: `sending` was computed but no longer set, so a double click could
+    send twice.
+
+21. **Per-keystroke re-renders of whole lists.** The same defect as the reported
+    workspace-name lag, in every remaining form: the Tasks, Teams, Channels,
+    Meetings and invite modals, the task comment box, the message edit box, the
+    assistant question box, and the search and file filters all held their draft
+    in a component that rendered a board or list behind them. Each now owns its
+    own draft, in `nexmeet/src/components/forms/`.
+
 ---
 
 ## 4. Known limitations
@@ -173,7 +238,7 @@ These were live defects in `main`, not regressions introduced here.
 
 ### Test coverage
 
-138 specs. 72 run with no database and pass. 66 integration specs covering the
+145 specs. 79 run with no database and pass. 66 integration specs covering the
 acceptance-criteria flows are written and gated on `MONGODB_TEST_URI`, and are
 **unverified** — the environment this was built in blocks MongoDB's binary
 downloads, so no mongod could be started. Run them before trusting the

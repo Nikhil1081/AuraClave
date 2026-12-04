@@ -7,36 +7,13 @@ import { useSocketEvent } from "../../hooks/useSocketEvent.js";
 import { SOCKET_EVENTS } from "../../lib/socket.js";
 import {
   Alert,
-  Avatar,
   EmptyState,
-  Field,
   LoadingBlock,
-  Modal,
   StatusBadge,
   formatDateTime
 } from "../../components/ui/index.js";
-
-const LANGUAGES: Record<string, string> = {
-  en: "English",
-  hi: "Hindi",
-  te: "Telugu",
-  kn: "Kannada",
-  ta: "Tamil",
-  ml: "Malayalam",
-  mr: "Marathi",
-  bn: "Bengali",
-  gu: "Gujarati",
-  pa: "Punjabi",
-  or: "Odia"
-};
-
-/** Local datetime value for an <input type="datetime-local">, 30 minutes out. */
-function defaultStart(): string {
-  const date = new Date(Date.now() + 30 * 60_000);
-  date.setSeconds(0, 0);
-  const offset = date.getTimezoneOffset();
-  return new Date(date.getTime() - offset * 60_000).toISOString().slice(0, 16);
-}
+import JoinByCodeForm from "../../components/forms/JoinByCodeForm.js";
+import ScheduleMeetingModal, { type ScheduleMeetingValues } from "../../components/forms/ScheduleMeetingModal.js";
 
 export default function MeetingsPage() {
   const navigate = useNavigate();
@@ -47,19 +24,7 @@ export default function MeetingsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [unavailable, setUnavailable] = useState("");
-  const [joinCode, setJoinCode] = useState("");
   const [scheduleOpen, setScheduleOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
-
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [start, setStart] = useState(defaultStart);
-  const [duration, setDuration] = useState(30);
-  const [invitees, setInvitees] = useState<string[]>([]);
-  const [transcribe, setTranscribe] = useState(false);
-  const [language, setLanguage] = useState("en");
-
-  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -95,33 +60,10 @@ export default function MeetingsPage() {
     }
   }
 
-  async function schedule(event: React.FormEvent) {
-    event.preventDefault();
-    setSaving(true);
-    setError("");
-    try {
-      await meetingApi.schedule({
-        title: title.trim(),
-        description: description.trim(),
-        workspaceId: current?.id,
-        // datetime-local has no zone, so interpret it in the browser's zone
-        // and send an absolute instant plus the zone it was chosen in.
-        scheduledStart: new Date(start).toISOString(),
-        durationMinutes: duration,
-        timezone,
-        inviteeIds: invitees,
-        transcription: { enabled: transcribe, language }
-      });
-      setScheduleOpen(false);
-      setTitle("");
-      setDescription("");
-      setInvitees([]);
-      await load();
-    } catch (scheduleError) {
-      setError(scheduleError instanceof Error ? scheduleError.message : "Could not schedule that meeting.");
-    } finally {
-      setSaving(false);
-    }
+  // Rethrows so the modal shows the failure beside the form it came from.
+  async function schedule(values: ScheduleMeetingValues) {
+    await meetingApi.schedule({ ...values, workspaceId: current?.id });
+    await load();
   }
 
   return (
@@ -159,28 +101,7 @@ export default function MeetingsPage() {
       )}
 
       <div className="ac-card" style={{ marginBottom: 20 }}>
-        <form
-          className="ac-row"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const code = joinCode.trim().toLowerCase();
-            if (code) navigate(`/meeting/${encodeURIComponent(code)}`);
-          }}
-        >
-          <div className="ac-grow">
-            <Field label="Join with a meeting code" hint="Paste a code or the last part of a meeting link.">
-              <input
-                className="ac-input"
-                value={joinCode}
-                onChange={(event) => setJoinCode(event.target.value)}
-                placeholder="aura-3f91cd-7b2e"
-              />
-            </Field>
-          </div>
-          <button type="submit" className="ac-btn ac-btn-outline" disabled={!joinCode.trim()} style={{ marginTop: 22 }}>
-            Join
-          </button>
-        </form>
+        <JoinByCodeForm onJoin={(code) => navigate(`/meeting/${encodeURIComponent(code)}`)} />
       </div>
 
       <section className="ac-panel">
@@ -234,94 +155,13 @@ export default function MeetingsPage() {
         </div>
       </section>
 
-      <Modal
+      <ScheduleMeetingModal
         open={scheduleOpen}
-        title="Schedule a meeting"
+        members={members}
+        showInvitees={Boolean(current)}
         onClose={() => setScheduleOpen(false)}
-        wide
-        footer={
-          <>
-            <button type="button" className="ac-btn ac-btn-ghost" onClick={() => setScheduleOpen(false)}>
-              Cancel
-            </button>
-            <button type="submit" form="schedule-meeting" className="ac-btn ac-btn-primary" disabled={saving || !title.trim()}>
-              {saving ? "Scheduling…" : "Schedule meeting"}
-            </button>
-          </>
-        }
-      >
-        <form id="schedule-meeting" onSubmit={schedule} className="ac-col">
-          <Field label="Title">
-            <input className="ac-input" value={title} onChange={(event) => setTitle(event.target.value)} autoFocus maxLength={200} />
-          </Field>
-          <Field label="Agenda" hint="Optional. Shown to everyone invited.">
-            <textarea className="ac-textarea" value={description} onChange={(event) => setDescription(event.target.value)} maxLength={2000} />
-          </Field>
-
-          <div className="ac-grid ac-grid-2">
-            <Field label="Starts" hint={`Interpreted in ${timezone}.`}>
-              <input className="ac-input" type="datetime-local" value={start} onChange={(event) => setStart(event.target.value)} />
-            </Field>
-            <Field label="Duration">
-              <select className="ac-select" value={duration} onChange={(event) => setDuration(Number(event.target.value))}>
-                {[15, 30, 45, 60, 90, 120].map((minutes) => (
-                  <option key={minutes} value={minutes}>
-                    {minutes} minutes
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </div>
-
-          <Field
-            label="Transcription"
-            hint="Each participant also has to consent in their own settings before their speech is stored."
-          >
-            <label className="ac-row" style={{ cursor: "pointer" }}>
-              <input type="checkbox" checked={transcribe} onChange={(event) => setTranscribe(event.target.checked)} />
-              <span>Record a transcript so AI summaries can be generated afterwards</span>
-            </label>
-          </Field>
-
-          {transcribe && (
-            <Field label="Transcript language">
-              <select className="ac-select" value={language} onChange={(event) => setLanguage(event.target.value)}>
-                {Object.entries(LANGUAGES).map(([code, name]) => (
-                  <option key={code} value={code}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          )}
-
-          {current && (
-            <Field label="Invite" hint="Only members of this workspace can be invited.">
-              <div className="ac-list ac-scroll" style={{ maxHeight: 190 }}>
-                {members.length === 0 && <p className="ac-small ac-dim">Nobody else is in this workspace yet.</p>}
-                {members.map((member) => (
-                  <label key={member.id} className="ac-list-row" style={{ cursor: "pointer" }}>
-                    <input
-                      type="checkbox"
-                      checked={invitees.includes(member.id)}
-                      onChange={(event) =>
-                        setInvitees((existing) =>
-                          event.target.checked ? [...existing, member.id] : existing.filter((id) => id !== member.id)
-                        )
-                      }
-                    />
-                    <Avatar name={member.fullName} src={member.avatarUrl} size="sm" />
-                    <div className="ac-grow">
-                      <b>{member.fullName}</b>
-                      <div className="ac-small ac-dim">{member.email}</div>
-                    </div>
-                  </label>
-                ))}
-              </div>
-            </Field>
-          )}
-        </form>
-      </Modal>
+        onSchedule={schedule}
+      />
     </div>
   );
 }

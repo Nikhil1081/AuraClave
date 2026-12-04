@@ -8,13 +8,13 @@ import { Meeting } from "../models/Meeting.js";
 import { MeetingParticipant } from "../models/MeetingParticipant.js";
 import { MeetingSummary } from "../models/MeetingSummary.js";
 import { MeetingTaskProposal } from "../models/MeetingTaskProposal.js";
-import { Message } from "../models/Message.js";
 import { Notification } from "../models/Notification.js";
 import { Task } from "../models/Task.js";
 import { currentUser } from "../middleware/auth.js";
 import { currentWorkspace } from "../middleware/workspace.js";
 import { ok } from "../utils/respond.js";
 import { serializeNotification } from "../services/notification.service.js";
+import { countUnreadByChannel, countUnreadByConversation } from "../services/unread.service.js";
 
 /**
  * Everything the Home dashboard needs, in one request. All of it is real data
@@ -41,6 +41,7 @@ export async function home(req: Request, res: Response) {
     myTasks,
     taskCounts,
     recentNotifications,
+    unreadNotificationCount,
     recentSummaries,
     pendingProposals,
     channelMemberships,
@@ -75,6 +76,10 @@ export async function home(req: Request, res: Response) {
 
     Notification.find({ user: user._id }).sort({ createdAt: -1 }).limit(10).lean(),
 
+    // A true count: the ten rows above are only the activity feed, and unread
+    // notifications older than those ten still have to be counted.
+    Notification.countDocuments({ user: user._id, readAt: { $exists: false } }),
+
     MeetingSummary.find({ workspace: workspace._id })
       .sort({ createdAt: -1 })
       .limit(5)
@@ -87,30 +92,32 @@ export async function home(req: Request, res: Response) {
     ConversationMember.find({ workspace: workspace._id, user: user._id, leftAt: { $exists: false } }).lean()
   ]);
 
-  // Unread counts, scoped to this user's own last-read marks.
-  const channelUnread = await Promise.all(
-    channelMemberships.map(async (membership) => ({
-      channelId: String(membership.channel),
-      count: await Message.countDocuments({
-        channel: membership.channel,
-        sender: { $ne: user._id },
-        deletedAt: { $exists: false },
-        createdAt: { $gt: membership.lastReadAt ?? new Date(0) }
-      })
-    }))
-  );
+  // Unread counts, scoped to this user's own last-read marks. One aggregation
+  // each rather than a countDocuments per membership, which on a busy account
+  // meant dozens of round trips for a single dashboard load.
+  const [channelCounts, conversationCounts] = await Promise.all([
+    countUnreadByChannel(
+      channelMemberships.map((membership) => ({ id: membership.channel, lastReadAt: membership.lastReadAt })),
+      user._id
+    ),
+    countUnreadByConversation(
+      conversationMemberships.map((membership) => ({
+        id: membership.conversation,
+        lastReadAt: membership.lastReadAt
+      })),
+      user._id
+    )
+  ]);
 
-  const conversationUnread = await Promise.all(
-    conversationMemberships.map(async (membership) => ({
-      conversationId: String(membership.conversation),
-      count: await Message.countDocuments({
-        conversation: membership.conversation,
-        sender: { $ne: user._id },
-        deletedAt: { $exists: false },
-        createdAt: { $gt: membership.lastReadAt ?? new Date(0) }
-      })
-    }))
-  );
+  const channelUnread = channelMemberships.map((membership) => ({
+    channelId: String(membership.channel),
+    count: channelCounts.get(String(membership.channel)) ?? 0
+  }));
+
+  const conversationUnread = conversationMemberships.map((membership) => ({
+    conversationId: String(membership.conversation),
+    count: conversationCounts.get(String(membership.conversation)) ?? 0
+  }));
 
   const unreadChannelIds = channelUnread.filter((row) => row.count > 0).map((row) => row.channelId);
   const unreadConversationIds = conversationUnread.filter((row) => row.count > 0).map((row) => row.conversationId);
@@ -174,7 +181,7 @@ export async function home(req: Request, res: Response) {
       total:
         channelUnread.reduce((sum, row) => sum + row.count, 0) +
         conversationUnread.reduce((sum, row) => sum + row.count, 0),
-      notifications: recentNotifications.filter((notification) => !notification.readAt).length
+      notifications: unreadNotificationCount
     },
 
     tasks: {

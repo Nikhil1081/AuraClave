@@ -4,6 +4,7 @@ import { useAuth } from "../../contexts/AuthContext";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { fileApi, type FileAsset } from "../../api/index.js";
 import { Alert, Avatar, EmptyState, LoadingBlock, RelativeTime, formatBytes } from "../../components/ui/index.js";
+import SearchField from "../../components/forms/SearchField.js";
 
 const KIND_ICON: Record<string, typeof FileText> = {
   image: ImageIcon,
@@ -47,10 +48,11 @@ export default function FilesPage() {
     }
   }, [current, kind, query]);
 
+  // The filter field debounces before it reports upward, so `query` already
+  // settles before this fires and no second timer is needed here.
   useEffect(() => {
-    const timer = window.setTimeout(() => void load(), query ? 350 : 0);
-    return () => window.clearTimeout(timer);
-  }, [load, query]);
+    void load();
+  }, [load]);
 
   async function upload(file: File) {
     if (!current) return;
@@ -130,12 +132,12 @@ export default function FilesPage() {
       )}
 
       <div className="ac-card" style={{ marginBottom: 16 }}>
-        <input
-          className="ac-input"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
+        <SearchField
           placeholder="Search file names"
-          aria-label="Search files"
+          label="Search files"
+          showIcon={false}
+          autoFocus={false}
+          onChange={setQuery}
         />
         <div className="ac-row" style={{ marginTop: 12, flexWrap: "wrap", gap: 6 }}>
           {KINDS.map((entry) => (

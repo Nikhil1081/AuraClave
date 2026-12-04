@@ -10,6 +10,7 @@ import {
   type WorkspaceMemberSummary
 } from "../../api/index.js";
 import { Alert, Avatar, Field, LoadingBlock, Modal } from "../../components/ui/index.js";
+import InviteMemberModal, { type InviteResult, type InviteRole } from "../../components/forms/InviteMemberModal.js";
 
 type Tab = "profile" | "notifications" | "ai" | "workspace" | "server";
 
@@ -32,9 +33,6 @@ export default function SettingsPage() {
 
   const [members, setMembers] = useState<WorkspaceMemberSummary[]>([]);
   const [inviteOpen, setInviteOpen] = useState(false);
-  const [inviteEmail, setInviteEmail] = useState("");
-  const [inviteRole, setInviteRole] = useState<"admin" | "member" | "guest">("member");
-  const [inviteLink, setInviteLink] = useState("");
 
   const [health, setHealth] = useState<Awaited<ReturnType<typeof healthApi.check>> | null>(null);
   const [loadingHealth, setLoadingHealth] = useState(false);
@@ -97,26 +95,19 @@ export default function SettingsPage() {
     }
   }
 
-  async function invite(event: React.FormEvent) {
-    event.preventDefault();
-    if (!current) return;
+  // Rethrows so the modal shows the failure next to the form. The modal keeps
+  // itself open when the server hands back a link instead of sending an email.
+  async function invite(email: string, role: InviteRole): Promise<InviteResult> {
+    if (!current) throw new Error("Pick a workspace first.");
     setError("");
-    try {
-      const result = await workspaceApi.invite(current.id, { email: inviteEmail.trim(), role: inviteRole });
-      setInviteEmail("");
-      // Without SMTP configured the server returns the link so the invite is
-      // still usable; pass it on rather than silently losing it.
-      if (!result.emailSent && result.inviteLink) {
-        setInviteLink(result.inviteLink);
-        setNotice("Email is not configured on this server, so copy this link and send it yourself.");
-      } else {
-        setInviteOpen(false);
-        setNotice(`Invitation sent to ${result.email}.`);
-      }
-      await loadMembers();
-    } catch (inviteError) {
-      setError(inviteError instanceof Error ? inviteError.message : "Could not send that invitation.");
-    }
+    const result = await workspaceApi.invite(current.id, { email, role });
+    setNotice(
+      !result.emailSent && result.inviteLink
+        ? "Email is not configured on this server, so copy this link and send it yourself."
+        : `Invitation sent to ${result.email}.`
+    );
+    await loadMembers();
+    return result;
   }
 
   async function toggleNotification(key: string, value: boolean) {
@@ -477,56 +468,12 @@ export default function SettingsPage() {
         </form>
       </Modal>
 
-      <Modal
+      <InviteMemberModal
         open={inviteOpen}
-        title="Invite someone"
-        onClose={() => {
-          setInviteOpen(false);
-          setInviteLink("");
-        }}
-        footer={
-          <>
-            <button
-              type="button"
-              className="ac-btn ac-btn-ghost"
-              onClick={() => {
-                setInviteOpen(false);
-                setInviteLink("");
-              }}
-            >
-              Close
-            </button>
-            <button type="submit" form="invite-member" className="ac-btn ac-btn-primary" disabled={!inviteEmail.trim()}>
-              Send invitation
-            </button>
-          </>
-        }
-      >
-        <form id="invite-member" onSubmit={invite} className="ac-col">
-          <Field label="Email address" hint="The invitation only works for this address.">
-            <input
-              className="ac-input"
-              type="email"
-              value={inviteEmail}
-              onChange={(event) => setInviteEmail(event.target.value)}
-              autoFocus
-            />
-          </Field>
-          <Field label="Role">
-            <select className="ac-select" value={inviteRole} onChange={(event) => setInviteRole(event.target.value as typeof inviteRole)}>
-              <option value="member">Member — full access to the workspace</option>
-              <option value="guest">Guest — limited access</option>
-              {current?.role === "owner" && <option value="admin">Admin — can manage members and settings</option>}
-            </select>
-          </Field>
-
-          {inviteLink && (
-            <Field label="Invitation link" hint="Copy this and send it however you like.">
-              <input className="ac-input" readOnly value={inviteLink} onFocus={(event) => event.target.select()} />
-            </Field>
-          )}
-        </form>
-      </Modal>
+        canInviteAdmins={current?.role === "owner"}
+        onClose={() => setInviteOpen(false)}
+        onInvite={invite}
+      />
     </div>
   );
 }

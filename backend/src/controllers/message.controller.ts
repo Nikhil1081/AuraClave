@@ -228,13 +228,30 @@ export async function toggleReaction(req: Request, res: Response) {
     );
     // Drop the bucket once nobody holds that reaction.
     await Message.updateOne({ _id: message._id }, { $pull: { reactions: { users: { $size: 0 } } } });
-  } else if (existing) {
-    await Message.updateOne(
+  } else {
+    // Join the bucket if it exists. Deciding from the document read above is
+    // not safe: two people reacting with the same new emoji at the same moment
+    // would each see no bucket and each push one, leaving two buckets for one
+    // emoji and splitting the count. So the create is guarded by $ne, which
+    // makes it a compare-and-set, and whoever loses joins the winner's bucket.
+    const joined = await Message.updateOne(
       { _id: message._id, "reactions.emoji": emoji },
       { $addToSet: { "reactions.$.users": user._id } }
     );
-  } else {
-    await Message.updateOne({ _id: message._id }, { $push: { reactions: { emoji, users: [user._id] } } });
+
+    if (joined.matchedCount === 0) {
+      const created = await Message.updateOne(
+        { _id: message._id, "reactions.emoji": { $ne: emoji } },
+        { $push: { reactions: { emoji, users: [user._id] } } }
+      );
+
+      if (created.matchedCount === 0) {
+        await Message.updateOne(
+          { _id: message._id, "reactions.emoji": emoji },
+          { $addToSet: { "reactions.$.users": user._id } }
+        );
+      }
+    }
   }
 
   const refreshed = await Message.findById(message._id).select("reactions channel conversation").lean();

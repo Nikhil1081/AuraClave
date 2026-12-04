@@ -12,6 +12,7 @@ import { created, ok } from "../utils/respond.js";
 import { recordAudit } from "../services/audit.service.js";
 import { canAccessChannel, canModerateChannel, requireChannelMembership } from "../services/access.service.js";
 import { notifyMany } from "../services/notification.service.js";
+import { countUnreadByChannel } from "../services/unread.service.js";
 import { realtime } from "../sockets/registry.js";
 import { SOCKET_EVENTS } from "../sockets/rooms.js";
 import { roleAtLeast } from "../types/roles.js";
@@ -81,26 +82,12 @@ export async function list(req: Request, res: Response) {
     .sort({ name: 1 })
     .lean<ChannelDoc[]>();
 
-  // Unread counts in one aggregate rather than a query per channel.
-  const unreadRows = await Message.aggregate<{ _id: Types.ObjectId; count: number }>([
-    {
-      $match: {
-        channel: { $in: memberChannelIds },
-        deletedAt: { $exists: false },
-        sender: { $ne: user._id }
-      }
-    },
-    { $group: { _id: "$channel", messages: { $push: { createdAt: "$createdAt" } } } },
-    { $project: { messages: 1 } }
-  ]);
-
-  const unreadByChannel = new Map<string, number>();
-  for (const row of unreadRows as unknown as { _id: Types.ObjectId; messages: { createdAt: Date }[] }[]) {
-    const membership = membershipByChannel.get(String(row._id));
-    if (!membership) continue;
-    const since = membership.lastReadAt?.getTime() ?? 0;
-    unreadByChannel.set(String(row._id), row.messages.filter((m) => m.createdAt.getTime() > since).length);
-  }
+  // Unread counts in one aggregate, each channel windowed by its own last-read
+  // mark so the counting happens in the database rather than in Node.
+  const unreadByChannel = await countUnreadByChannel(
+    memberships.map((membership) => ({ id: membership.channel, lastReadAt: membership.lastReadAt })),
+    user._id
+  );
 
   return ok(
     res,

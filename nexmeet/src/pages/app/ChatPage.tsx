@@ -24,10 +24,18 @@ import {
 } from "../../api/index.js";
 import { useSocketEvent } from "../../hooks/useSocketEvent.js";
 import { SOCKET_EVENTS, emitTyping, joinRoom, leaveRoom, markRead } from "../../lib/socket.js";
-import { Alert, Avatar, EmptyState, LoadingBlock, Modal, RelativeTime, formatBytes } from "../../components/ui/index.js";
+import { Alert, Avatar, EmptyState, LoadingBlock, RelativeTime, formatBytes } from "../../components/ui/index.js";
 import MessageComposer from "../../components/MessageComposer.js";
+import MessageEditForm from "../../components/forms/MessageEditForm.js";
+import NewConversationModal from "../../components/forms/NewConversationModal.js";
 
-type Target = { kind: "channel"; id: string; name: string } | { kind: "conversation"; id: string; name: string };
+/**
+ * Which thread is open. Deliberately just a kind and an id: the display name
+ * is derived from the sidebar lists at render time. Holding the name in state
+ * meant the name resolving later produced a new object, and anything watching
+ * `target` by identity re-ran for a change that was not a change of thread.
+ */
+type Target = { kind: "channel" | "conversation"; id: string };
 
 const QUICK_REACTIONS = ["👍", "🎉", "👀", "❤️", "✅"];
 
@@ -53,13 +61,15 @@ export default function ChatPage() {
   const [error, setError] = useState("");
   const [typingNames, setTypingNames] = useState<string[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [editDraft, setEditDraft] = useState("");
   const [newChatOpen, setNewChatOpen] = useState(false);
-  const [people, setPeople] = useState<PublicUser[]>([]);
-  const [peopleQuery, setPeopleQuery] = useState("");
   const [uploading, setUploading] = useState(false);
 
   const bottomRef = useRef<HTMLDivElement>(null);
+  /** Whether a thread has already been opened for this visit. */
+  const pickedDefault = useRef(false);
+  /** Held in a ref so the effect below does not depend on the router's identity. */
+  const setParams = useRef(setSearchParams);
+  setParams.current = setSearchParams;
 
   const loadSidebar = useCallback(async () => {
     if (!current) {
@@ -85,27 +95,52 @@ export default function ChatPage() {
     void loadSidebar();
   }, [loadSidebar]);
 
-  // The URL carries the open thread, so a link to a conversation works.
+  // The URL carries the open thread, so a link to a conversation works, and it
+  // is the single source of truth: no parameter means nothing is open.
+  //
+  // The updater returns the existing object when the thread has not actually
+  // changed, which makes React bail out of the re-render. Setting a freshly
+  // built object every time — with `target` in the dependency list, as this
+  // once had — re-triggered the effect from its own output and spun: a render
+  // loop that also refetched the thread and rejoined the socket room on every
+  // pass.
   useEffect(() => {
     const channelId = searchParams.get("channel");
     const conversationId = searchParams.get("conversation");
 
-    if (channelId) {
-      const channel = channels.find((item) => item.id === channelId);
-      setTarget({ kind: "channel", id: channelId, name: channel?.name ?? "channel" });
+    if (channelId || conversationId) {
+      const kind = channelId ? "channel" : "conversation";
+      const id = (channelId ?? conversationId) as string;
+      pickedDefault.current = true;
+      setTarget((existing) => (existing && existing.kind === kind && existing.id === id ? existing : { kind, id }));
       return;
     }
-    if (conversationId) {
-      const conversation = conversations.find((item) => item.id === conversationId);
-      setTarget({ kind: "conversation", id: conversationId, name: conversation?.name ?? "Direct message" });
-      return;
+
+    setTarget(null);
+
+    // Open something on arrival, but never again: once the person has closed a
+    // thread (the mobile back button clears the parameters) reopening it would
+    // fight them. The default goes into the URL, replacing rather than pushing,
+    // so a list refresh afterwards takes the branch above instead of this one.
+    if (pickedDefault.current) return;
+
+    const fallback: Record<string, string> | null = conversations[0]
+      ? { conversation: conversations[0].id }
+      : channels[0]
+        ? { channel: channels[0].id }
+        : null;
+
+    if (fallback) {
+      pickedDefault.current = true;
+      setParams.current(fallback, { replace: true });
     }
-    if (!target && conversations.length) {
-      setTarget({ kind: "conversation", id: conversations[0].id, name: conversations[0].name });
-    } else if (!target && channels.length) {
-      setTarget({ kind: "channel", id: channels[0].id, name: channels[0].name });
-    }
-  }, [searchParams, channels, conversations, target]);
+  }, [searchParams, channels, conversations]);
+
+  const targetName = !target
+    ? ""
+    : target.kind === "channel"
+      ? (channels.find((item) => item.id === target.id)?.name ?? "channel")
+      : (conversations.find((item) => item.id === target.id)?.name ?? "Direct message");
 
   const loadThread = useCallback(async () => {
     if (!target) return;
@@ -195,6 +230,7 @@ export default function ChatPage() {
   async function send(body: string) {
     if (!target) return;
     setError("");
+    setSending(true);
     try {
       const message =
         target.kind === "channel"
@@ -208,6 +244,8 @@ export default function ChatPage() {
       setError(sendError instanceof Error ? sendError.message : "Could not send that message.");
       // Rethrown so the composer can put the text back in the box.
       throw sendError;
+    } finally {
+      setSending(false);
     }
   }
 
@@ -242,9 +280,7 @@ export default function ChatPage() {
     }
   }
 
-  async function saveEdit(messageId: string) {
-    const body = editDraft.trim();
-    if (!body) return;
+  async function saveEdit(messageId: string, body: string) {
     try {
       const updated = await messageApi.edit(messageId, body);
       setMessages((existing) => existing.map((item) => (item.id === messageId ? updated : item)));
@@ -265,17 +301,10 @@ export default function ChatPage() {
     }
   }
 
-  async function searchPeople(query: string) {
-    setPeopleQuery(query);
-    if (!current || query.trim().length < 1) {
-      setPeople([]);
-      return;
-    }
-    try {
-      setPeople((await userApi.search(query.trim(), current.id)).filter((person) => person.id !== user?.id));
-    } catch {
-      setPeople([]);
-    }
+  async function searchPeople(query: string): Promise<PublicUser[]> {
+    if (!current) return [];
+    const results = await userApi.search(query, current.id);
+    return results.filter((person) => person.id !== user?.id);
   }
 
   async function startDirect(personId: string) {
@@ -283,8 +312,6 @@ export default function ChatPage() {
     try {
       const result = await conversationApi.create(current.id, { type: "direct", participantIds: [personId] });
       setNewChatOpen(false);
-      setPeopleQuery("");
-      setPeople([]);
       await loadSidebar();
       setSearchParams({ conversation: result.id });
     } catch (createError) {
@@ -391,14 +418,16 @@ export default function ChatPage() {
               <button
                 type="button"
                 className="ac-icon-btn ac-mobile-only"
-                onClick={() => setTarget(null)}
+                // Clear the URL too, or the effect above reopens this thread
+                // the next time the sidebar lists refresh.
+                onClick={() => setSearchParams({})}
                 aria-label="Back to conversations"
               >
                 <ArrowLeft size={17} />
               </button>
-              {target.kind === "channel" ? <Hash size={17} className="ac-dim" /> : <Avatar name={target.name} size="sm" />}
+              {target.kind === "channel" ? <Hash size={17} className="ac-dim" /> : <Avatar name={targetName} size="sm" />}
               <div className="ac-grow">
-                <b>{target.name}</b>
+                <b>{targetName}</b>
               </div>
             </header>
 
@@ -453,10 +482,7 @@ export default function ChatPage() {
                                           type="button"
                                           className="ac-icon-btn"
                                           style={{ width: 26, height: 26 }}
-                                          onClick={() => {
-                                            setEditingId(message.id);
-                                            setEditDraft(message.body);
-                                          }}
+                                          onClick={() => setEditingId(message.id)}
                                           aria-label="Edit message"
                                         >
                                           <Pencil size={13} />
@@ -479,27 +505,11 @@ export default function ChatPage() {
                               {message.deleted ? (
                                 <p className="ac-message-text ac-message-deleted">This message was deleted.</p>
                               ) : editingId === message.id ? (
-                                <form
-                                  className="ac-row"
-                                  style={{ marginTop: 6 }}
-                                  onSubmit={(event) => {
-                                    event.preventDefault();
-                                    void saveEdit(message.id);
-                                  }}
-                                >
-                                  <input
-                                    className="ac-input"
-                                    value={editDraft}
-                                    onChange={(event) => setEditDraft(event.target.value)}
-                                    autoFocus
-                                  />
-                                  <button type="submit" className="ac-btn ac-btn-primary ac-btn-sm">
-                                    Save
-                                  </button>
-                                  <button type="button" className="ac-btn ac-btn-ghost ac-btn-sm" onClick={() => setEditingId(null)}>
-                                    Cancel
-                                  </button>
-                                </form>
+                                <MessageEditForm
+                                  initialBody={message.body}
+                                  onSave={(body) => saveEdit(message.id, body)}
+                                  onCancel={() => setEditingId(null)}
+                                />
                               ) : (
                                 <>
                                   {message.body && <p className="ac-message-text">{message.body}</p>}
@@ -554,7 +564,7 @@ export default function ChatPage() {
                     : ""}
               </div>
               <MessageComposer
-                placeholder={target.kind === "channel" ? `Message #${target.name}` : `Message ${target.name}`}
+                placeholder={target.kind === "channel" ? `Message #${targetName}` : `Message ${targetName}`}
                 sending={sending}
                 uploading={uploading}
                 onSend={send}
@@ -567,34 +577,12 @@ export default function ChatPage() {
         )}
       </section>
 
-      <Modal open={newChatOpen} title="New conversation" onClose={() => setNewChatOpen(false)}>
-        <input
-          className="ac-input"
-          value={peopleQuery}
-          onChange={(event) => void searchPeople(event.target.value)}
-          placeholder="Search people in this workspace"
-          autoFocus
-        />
-        <div className="ac-list">
-          {people.map((person) => (
-            <button
-              key={person.id}
-              type="button"
-              className="ac-list-row ac-list-row-interactive"
-              onClick={() => void startDirect(person.id)}
-            >
-              <Avatar name={person.fullName} src={person.avatarUrl} size="sm" presence={person.isOnline ? "online" : "offline"} />
-              <div className="ac-grow">
-                <b>{person.fullName}</b>
-                <div className="ac-small ac-dim">{person.email}</div>
-              </div>
-            </button>
-          ))}
-          {peopleQuery.trim() && people.length === 0 && (
-            <p className="ac-small ac-dim">Nobody in this workspace matches that.</p>
-          )}
-        </div>
-      </Modal>
+      <NewConversationModal
+        open={newChatOpen}
+        onClose={() => setNewChatOpen(false)}
+        onSearch={searchPeople}
+        onPick={startDirect}
+      />
     </div>
   );
 }

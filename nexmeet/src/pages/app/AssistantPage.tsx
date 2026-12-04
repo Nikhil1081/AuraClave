@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Bot, Send, Sparkles, TriangleAlert } from "lucide-react";
+import { Bot, Sparkles, TriangleAlert } from "lucide-react";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { aiApi, ApiError, type AiStatus, type AssistantAnswer } from "../../api/index.js";
 import { Alert, EmptyState, Spinner } from "../../components/ui/index.js";
+import AskComposer from "../../components/forms/AskComposer.js";
 
 interface Turn {
   question: string;
@@ -29,7 +30,6 @@ export default function AssistantPage() {
   const { current } = useWorkspace();
   const [status, setStatus] = useState<AiStatus | null>(null);
   const [turns, setTurns] = useState<Turn[]>([]);
-  const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -54,7 +54,6 @@ export default function AssistantPage() {
     if (!trimmed || asking) return;
 
     setTurns((existing) => [...existing, { question: trimmed, answer: null }]);
-    setQuestion("");
     setAsking(true);
 
     try {
@@ -162,28 +161,12 @@ export default function AssistantPage() {
         </div>
 
         <div className="ac-composer">
-          <form
-            className="ac-composer-row"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void ask(question);
-            }}
-          >
-            <input
-              className="ac-input"
-              value={question}
-              onChange={(event) => setQuestion(event.target.value)}
-              placeholder={status?.configured ? "Ask about your meetings…" : "AI is not configured on this server"}
-              disabled={!status?.configured || asking}
-            />
-            <button
-              type="submit"
-              className="ac-btn ac-btn-primary"
-              disabled={!question.trim() || asking || !status?.configured}
-            >
-              <Send size={15} />
-            </button>
-          </form>
+          <AskComposer
+            disabled={!status?.configured}
+            asking={asking}
+            placeholder={status?.configured ? "Ask about your meetings…" : "AI is not configured on this server"}
+            onAsk={ask}
+          />
         </div>
       </div>
     </div>

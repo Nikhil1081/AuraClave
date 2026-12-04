@@ -64,7 +64,7 @@ access. Global search across nine types. Admin usage, activity and audit trail.
 
 Done: authorisation audit, zod validation everywhere, rate limiting, helmet,
 CORS allowlist, NoSQL sanitising, redacted logging, mobile-responsive layouts,
-138 specs written.
+145 specs written.
 
 Not done: **66 integration specs are unverified** because the build environment
 could not run a MongoDB instance. See `../TESTING.md` §3. No browser end-to-end

@@ -4,6 +4,7 @@ import { Bot, FileText, Hash, Search, Users, Video } from "lucide-react";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { searchApi, type SearchResults } from "../../api/index.js";
 import { Alert, Avatar, EmptyState, LoadingBlock, RelativeTime, formatBytes } from "../../components/ui/index.js";
+import SearchField from "../../components/forms/SearchField.js";
 
 const FILTERS = [
   { key: "all", label: "Everything" },
@@ -25,7 +26,10 @@ const FILTERS = [
 export default function SearchPage() {
   const { current } = useWorkspace();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [query, setQuery] = useState(searchParams.get("q") ?? "");
+  // Read once: after this the input owns the draft and reports it debounced,
+  // so the page re-renders per search rather than per keystroke.
+  const [initialQuery] = useState(() => searchParams.get("q") ?? "");
+  const [query, setQuery] = useState(initialQuery);
   const [filter, setFilter] = useState<string>("all");
   const [results, setResults] = useState<SearchResults | null>(null);
   const [loading, setLoading] = useState(false);
@@ -58,16 +62,20 @@ export default function SearchPage() {
     [current]
   );
 
-  // Debounced so typing does not fire a request per keystroke.
   useEffect(() => {
-    const timer = window.setTimeout(() => void run(query, filter), 350);
-    return () => window.clearTimeout(timer);
+    void run(query, filter);
   }, [query, filter, run]);
 
-  useEffect(() => {
-    const initial = searchParams.get("q");
-    if (initial) setQuery(initial);
-  }, [searchParams]);
+  const onQueryChange = useCallback(
+    (next: string) => {
+      setQuery(next);
+      // replace, not push. Pushing on every change filled the history with one
+      // entry per keystroke, so leaving the page took as many Back presses as
+      // the query had characters.
+      setSearchParams(next ? { q: next } : {}, { replace: true });
+    },
+    [setSearchParams]
+  );
 
   const totals = results
     ? Object.values(results).reduce((sum, list) => sum + (Array.isArray(list) ? list.length : 0), 0)
@@ -83,20 +91,7 @@ export default function SearchPage() {
       </div>
 
       <div className="ac-card" style={{ marginBottom: 16 }}>
-        <div className="ac-row">
-          <Search size={17} className="ac-dim" />
-          <input
-            className="ac-input"
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setSearchParams(event.target.value ? { q: event.target.value } : {});
-            }}
-            placeholder="Search everything you have access to…"
-            autoFocus
-            aria-label="Search"
-          />
-        </div>
+        <SearchField initialValue={initialQuery} onChange={onQueryChange} />
         <div className="ac-row" style={{ marginTop: 12, flexWrap: "wrap", gap: 6 }}>
           {FILTERS.map((entry) => (
             <button

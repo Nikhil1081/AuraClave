@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { Hash, Lock, Plus, UserPlus, Users } from "lucide-react";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { teamApi, workspaceApi, type Team, type WorkspaceMemberSummary } from "../../api/index.js";
-import { Alert, Avatar, EmptyState, Field, LoadingBlock, Modal } from "../../components/ui/index.js";
+import { Alert, Avatar, EmptyState, LoadingBlock, Modal } from "../../components/ui/index.js";
+import NewTeamModal, { type NewTeamValues } from "../../components/forms/NewTeamModal.js";
 
 export default function TeamsPage() {
   const { current } = useWorkspace();
@@ -12,11 +13,6 @@ export default function TeamsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [visibility, setVisibility] = useState<"public" | "private">("public");
-  const [chosen, setChosen] = useState<string[]>([]);
-  const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
     if (!current) {
@@ -39,28 +35,11 @@ export default function TeamsPage() {
     void load();
   }, [load]);
 
-  async function create(event: React.FormEvent) {
-    event.preventDefault();
+  // Rethrows so the modal can show the failure next to the form it came from.
+  async function create(values: NewTeamValues) {
     if (!current) return;
-    setSaving(true);
-    setError("");
-    try {
-      await teamApi.create(current.id, {
-        name: name.trim(),
-        description: description.trim(),
-        visibility,
-        memberIds: chosen
-      });
-      setCreateOpen(false);
-      setName("");
-      setDescription("");
-      setChosen([]);
-      await load();
-    } catch (createError) {
-      setError(createError instanceof Error ? createError.message : "Could not create that team.");
-    } finally {
-      setSaving(false);
-    }
+    await teamApi.create(current.id, values);
+    await load();
   }
 
   async function openTeam(teamId: string) {
@@ -136,58 +115,7 @@ export default function TeamsPage() {
         </div>
       )}
 
-      <Modal
-        open={createOpen}
-        title="New team"
-        onClose={() => setCreateOpen(false)}
-        footer={
-          <>
-            <button type="button" className="ac-btn ac-btn-ghost" onClick={() => setCreateOpen(false)}>
-              Cancel
-            </button>
-            <button type="submit" form="new-team" className="ac-btn ac-btn-primary" disabled={saving || !name.trim()}>
-              {saving ? "Creating…" : "Create team"}
-            </button>
-          </>
-        }
-      >
-        <form id="new-team" onSubmit={create} className="ac-col">
-          <Field label="Team name">
-            <input className="ac-input" value={name} onChange={(event) => setName(event.target.value)} autoFocus maxLength={80} />
-          </Field>
-          <Field label="Description" hint="Optional.">
-            <textarea className="ac-textarea" value={description} onChange={(event) => setDescription(event.target.value)} maxLength={500} />
-          </Field>
-          <Field label="Visibility">
-            <select className="ac-select" value={visibility} onChange={(event) => setVisibility(event.target.value as "public" | "private")}>
-              <option value="public">Public — listed to everyone in the workspace</option>
-              <option value="private">Private — visible only to its members</option>
-            </select>
-          </Field>
-          <Field label="Members" hint="You are added automatically. Only workspace members can be added.">
-            <div className="ac-list ac-scroll" style={{ maxHeight: 200 }}>
-              {members.map((member) => (
-                <label key={member.id} className="ac-list-row" style={{ cursor: "pointer" }}>
-                  <input
-                    type="checkbox"
-                    checked={chosen.includes(member.id)}
-                    onChange={(event) =>
-                      setChosen((existing) =>
-                        event.target.checked ? [...existing, member.id] : existing.filter((id) => id !== member.id)
-                      )
-                    }
-                  />
-                  <Avatar name={member.fullName} src={member.avatarUrl} size="sm" />
-                  <div className="ac-grow">
-                    <b>{member.fullName}</b>
-                    <div className="ac-small ac-dim">{member.email}</div>
-                  </div>
-                </label>
-              ))}
-            </div>
-          </Field>
-        </form>
-      </Modal>
+      <NewTeamModal open={createOpen} members={members} onClose={() => setCreateOpen(false)} onCreate={create} />
 
       <Modal open={Boolean(selected)} title={selected?.name ?? "Team"} onClose={() => setSelected(null)}>
         {selected && (

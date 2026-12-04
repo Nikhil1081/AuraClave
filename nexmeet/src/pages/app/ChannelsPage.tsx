@@ -3,7 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { Hash, Lock, Plus, Users } from "lucide-react";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { channelApi, type Channel } from "../../api/index.js";
-import { Alert, EmptyState, Field, LoadingBlock, Modal, RelativeTime } from "../../components/ui/index.js";
+import { Alert, EmptyState, LoadingBlock, RelativeTime } from "../../components/ui/index.js";
+import NewChannelModal, { type NewChannelValues } from "../../components/forms/NewChannelModal.js";
 
 export default function ChannelsPage() {
   const navigate = useNavigate();
@@ -12,10 +13,6 @@ export default function ChannelsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
-  const [name, setName] = useState("");
-  const [topic, setTopic] = useState("");
-  const [visibility, setVisibility] = useState<"public" | "private">("public");
-  const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
     if (!current) {
@@ -36,22 +33,12 @@ export default function ChannelsPage() {
     void load();
   }, [load]);
 
-  async function create(event: React.FormEvent) {
-    event.preventDefault();
+  // Errors surface inside the modal, so this rethrows rather than catching:
+  // the modal keeps the form open with the message instead of closing over it.
+  async function create(values: NewChannelValues) {
     if (!current) return;
-    setSaving(true);
-    setError("");
-    try {
-      const channel = await channelApi.create(current.id, { name: name.trim().toLowerCase(), topic: topic.trim(), visibility });
-      setCreateOpen(false);
-      setName("");
-      setTopic("");
-      navigate(`/app/chat?channel=${channel.id}`);
-    } catch (createError) {
-      setError(createError instanceof Error ? createError.message : "Could not create that channel.");
-    } finally {
-      setSaving(false);
-    }
+    const channel = await channelApi.create(current.id, values);
+    navigate(`/app/chat?channel=${channel.id}`);
   }
 
   async function join(channelId: string) {
@@ -141,47 +128,7 @@ export default function ChannelsPage() {
         </div>
       )}
 
-      <Modal
-        open={createOpen}
-        title="New channel"
-        onClose={() => setCreateOpen(false)}
-        footer={
-          <>
-            <button type="button" className="ac-btn ac-btn-ghost" onClick={() => setCreateOpen(false)}>
-              Cancel
-            </button>
-            <button type="submit" form="new-channel" className="ac-btn ac-btn-primary" disabled={saving || !name.trim()}>
-              {saving ? "Creating…" : "Create channel"}
-            </button>
-          </>
-        }
-      >
-        <form id="new-channel" onSubmit={create} className="ac-col">
-          <Field label="Name" hint="Lowercase letters, numbers, hyphens and underscores.">
-            <input
-              className="ac-input"
-              value={name}
-              onChange={(event) => setName(event.target.value.toLowerCase().replace(/[^a-z0-9-_]/g, "-"))}
-              placeholder="product-launch"
-              autoFocus
-              maxLength={60}
-            />
-          </Field>
-          <Field label="Topic" hint="Optional. A short line describing what the channel is for.">
-            <input className="ac-input" value={topic} onChange={(event) => setTopic(event.target.value)} maxLength={250} />
-          </Field>
-          <Field label="Visibility" hint="A private channel is visible only to the people in it.">
-            <select
-              className="ac-select"
-              value={visibility}
-              onChange={(event) => setVisibility(event.target.value as "public" | "private")}
-            >
-              <option value="public">Public — anyone in the workspace can join</option>
-              <option value="private">Private — invitation only</option>
-            </select>
-          </Field>
-        </form>
-      </Modal>
+      <NewChannelModal open={createOpen} onClose={() => setCreateOpen(false)} onCreate={create} />
     </div>
   );
 }

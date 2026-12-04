@@ -5,7 +5,6 @@ import {
   taskApi,
   workspaceApi,
   type Task,
-  type TaskPriority,
   type TaskStatus,
   type WorkspaceMemberSummary
 } from "../../api/index.js";
@@ -15,13 +14,14 @@ import {
   Alert,
   Avatar,
   EmptyState,
-  Field,
   LoadingBlock,
   Modal,
   PriorityBadge,
   RelativeTime,
   formatDateTime
 } from "../../components/ui/index.js";
+import InlineTextForm from "../../components/forms/InlineTextForm.js";
+import NewTaskModal, { type NewTaskValues } from "../../components/forms/NewTaskModal.js";
 
 const COLUMNS: { status: TaskStatus; label: string }[] = [
   { status: "todo", label: "To do" },
@@ -46,14 +46,6 @@ export default function TasksPage() {
   const [error, setError] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
   const [detail, setDetail] = useState<Task | null>(null);
-  const [comment, setComment] = useState("");
-  const [saving, setSaving] = useState(false);
-
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [priority, setPriority] = useState<TaskPriority>("medium");
-  const [dueDate, setDueDate] = useState("");
-  const [assignees, setAssignees] = useState<string[]>([]);
 
   const load = useCallback(async () => {
     if (!current) {
@@ -82,30 +74,11 @@ export default function TasksPage() {
   useSocketEvent(SOCKET_EVENTS.TASK_CREATED, () => void load());
   useSocketEvent(SOCKET_EVENTS.TASK_UPDATED, () => void load());
 
-  async function create(event: React.FormEvent) {
-    event.preventDefault();
+  // Rethrows so the modal can show the failure beside the form.
+  async function create(values: NewTaskValues) {
     if (!current) return;
-    setSaving(true);
-    setError("");
-    try {
-      await taskApi.create(current.id, {
-        title: title.trim(),
-        description: description.trim(),
-        priority,
-        assigneeIds: assignees,
-        dueDate: dueDate ? new Date(dueDate).toISOString() : undefined
-      });
-      setCreateOpen(false);
-      setTitle("");
-      setDescription("");
-      setDueDate("");
-      setAssignees([]);
-      await load();
-    } catch (createError) {
-      setError(createError instanceof Error ? createError.message : "Could not create that task.");
-    } finally {
-      setSaving(false);
-    }
+    await taskApi.create(current.id, values);
+    await load();
   }
 
   async function advance(task: Task) {
@@ -127,15 +100,14 @@ export default function TasksPage() {
     }
   }
 
-  async function addComment(event: React.FormEvent) {
-    event.preventDefault();
-    if (!current || !detail || !comment.trim()) return;
+  async function addComment(body: string) {
+    if (!current || !detail) return;
     try {
-      await taskApi.comment(current.id, detail.id, comment.trim());
-      setComment("");
+      await taskApi.comment(current.id, detail.id, body);
       setDetail(await taskApi.get(current.id, detail.id));
     } catch (commentError) {
       setError(commentError instanceof Error ? commentError.message : "Could not add that comment.");
+      throw commentError;
     }
   }
 
@@ -252,62 +224,7 @@ export default function TasksPage() {
         </div>
       )}
 
-      <Modal
-        open={createOpen}
-        title="New task"
-        onClose={() => setCreateOpen(false)}
-        footer={
-          <>
-            <button type="button" className="ac-btn ac-btn-ghost" onClick={() => setCreateOpen(false)}>
-              Cancel
-            </button>
-            <button type="submit" form="new-task" className="ac-btn ac-btn-primary" disabled={saving || !title.trim()}>
-              {saving ? "Creating…" : "Create task"}
-            </button>
-          </>
-        }
-      >
-        <form id="new-task" onSubmit={create} className="ac-col">
-          <Field label="Title">
-            <input className="ac-input" value={title} onChange={(event) => setTitle(event.target.value)} autoFocus maxLength={300} />
-          </Field>
-          <Field label="Description" hint="Optional.">
-            <textarea className="ac-textarea" value={description} onChange={(event) => setDescription(event.target.value)} />
-          </Field>
-          <div className="ac-grid ac-grid-2">
-            <Field label="Priority">
-              <select className="ac-select" value={priority} onChange={(event) => setPriority(event.target.value as TaskPriority)}>
-                <option value="low">Low</option>
-                <option value="medium">Medium</option>
-                <option value="high">High</option>
-                <option value="urgent">Urgent</option>
-              </select>
-            </Field>
-            <Field label="Due date" hint="Optional.">
-              <input className="ac-input" type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
-            </Field>
-          </div>
-          <Field label="Assign to" hint="Only members of this workspace.">
-            <div className="ac-list ac-scroll" style={{ maxHeight: 180 }}>
-              {members.map((member) => (
-                <label key={member.id} className="ac-list-row" style={{ cursor: "pointer" }}>
-                  <input
-                    type="checkbox"
-                    checked={assignees.includes(member.id)}
-                    onChange={(event) =>
-                      setAssignees((existing) =>
-                        event.target.checked ? [...existing, member.id] : existing.filter((id) => id !== member.id)
-                      )
-                    }
-                  />
-                  <Avatar name={member.fullName} src={member.avatarUrl} size="sm" />
-                  <span className="ac-grow">{member.fullName}</span>
-                </label>
-              ))}
-            </div>
-          </Field>
-        </form>
-      </Modal>
+      <NewTaskModal open={createOpen} members={members} onClose={() => setCreateOpen(false)} onCreate={create} />
 
       <Modal open={Boolean(detail)} title={detail?.title ?? "Task"} onClose={() => setDetail(null)}>
         {detail && (
@@ -357,17 +274,13 @@ export default function TasksPage() {
                 {!detail.comments?.length && <p className="ac-small ac-dim">No comments yet.</p>}
               </div>
 
-              <form className="ac-row" style={{ marginTop: 12 }} onSubmit={addComment}>
-                <input
-                  className="ac-input"
-                  value={comment}
-                  onChange={(event) => setComment(event.target.value)}
-                  placeholder="Add a comment"
-                />
-                <button type="submit" className="ac-btn ac-btn-primary ac-btn-sm" disabled={!comment.trim()}>
-                  Post
-                </button>
-              </form>
+              <InlineTextForm
+                style={{ marginTop: 12 }}
+                placeholder="Add a comment"
+                submitLabel="Post"
+                busyLabel="Posting…"
+                onSubmit={addComment}
+              />
             </div>
           </>
         )}

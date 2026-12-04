@@ -1,6 +1,6 @@
 # AuraClave testing report
 
-138 specs. **72 pass. 66 are written but unverified**, for the reason in
+145 specs. **79 pass. 66 are written but unverified**, for the reason in
 section 3 — read that before relying on them.
 
 ```bash
@@ -14,11 +14,11 @@ cd ../nexmeet && npm run typecheck && npm run build
 
 ---
 
-## 1. What passes now (72 specs)
+## 1. What passes now (79 specs)
 
 No database needed. These run in about 5 seconds.
 
-### Unit — 37 specs
+### Unit — 44 specs
 
 | File | Covers |
 |---|---|
@@ -29,6 +29,7 @@ No database needed. These run in about 5 seconds.
 | `upload-validation.test.ts` | Allowed types accepted, executables refused, empty and oversized refused, kind classification, filename traversal stripping |
 | `groq-parsing.test.ts` | Clean JSON, fenced JSON, an object surrounded by chatter, and `null` rather than a throw on garbage |
 | `apiError.test.ts` | Status and code per helper, and which messages are safe to show a caller |
+| `unread.test.ts` | That unread counting stays in the database (`$sum`, never `$push`), that each channel is windowed by its own last-read mark, that a member with no mark has read nothing, that the caller's own and deleted messages are excluded, and that no query is issued for a caller who belongs to nothing |
 
 ### HTTP contract — 35 specs
 

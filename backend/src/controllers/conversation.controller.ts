@@ -2,13 +2,13 @@ import type { Request, Response } from "express";
 import { Types } from "mongoose";
 import { Conversation, buildDirectKey } from "../models/Conversation.js";
 import { ConversationMember } from "../models/ConversationMember.js";
-import { Message } from "../models/Message.js";
 import { WorkspaceMember } from "../models/WorkspaceMember.js";
 import { currentUser } from "../middleware/auth.js";
 import { currentWorkspace } from "../middleware/workspace.js";
 import { ApiError } from "../utils/apiError.js";
 import { created, ok } from "../utils/respond.js";
 import { canAccessConversation } from "../services/access.service.js";
+import { countUnreadByConversation } from "../services/unread.service.js";
 import { realtime } from "../sockets/registry.js";
 import { SOCKET_EVENTS } from "../sockets/rooms.js";
 
@@ -59,19 +59,15 @@ export async function list(req: Request, res: Response) {
     membersByConversation.set(key, bucket);
   }
 
-  const unreadCounts = await Promise.all(
-    conversations.map(async (conversation) => {
-      const membership = membershipByConversation.get(String(conversation._id));
-      const count = await Message.countDocuments({
-        conversation: conversation._id,
-        sender: { $ne: user._id },
-        deletedAt: { $exists: false },
-        createdAt: { $gt: membership?.lastReadAt ?? new Date(0) }
-      });
-      return [String(conversation._id), count] as const;
-    })
+  // One aggregation for every conversation, each windowed by this user's own
+  // last-read mark, instead of a countDocuments per conversation.
+  const unreadByConversation = await countUnreadByConversation(
+    conversations.map((conversation) => ({
+      id: conversation._id,
+      lastReadAt: membershipByConversation.get(String(conversation._id))?.lastReadAt
+    })),
+    user._id
   );
-  const unreadByConversation = new Map(unreadCounts);
 
   const items = conversations.map((conversation) => {
     const members = (membersByConversation.get(String(conversation._id)) ?? [])

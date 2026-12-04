@@ -67,14 +67,18 @@ export async function recordJoin(meetingId: Types.ObjectId, userId: Types.Object
       $setOnInsert: { meeting: meetingId, user: userId, requestedAt: now },
       $set: { admissionStatus: "admitted" },
       $push: { sessions: { joinedAt: now } },
-      $max: { firstJoinedAt: now }
+      // $min, not $max: this records the first time they ever joined, so a
+      // rejoin must not push the timestamp forward.
+      $min: { firstJoinedAt: now }
     },
     { upsert: true, setDefaultsOnInsert: true }
   );
 
   const meeting = await Meeting.findOneAndUpdate(
     { _id: meetingId, status: { $in: ["scheduled", "ended"] } },
-    { $set: { status: "live", actualStart: now }, $unset: { actualEnd: "" } },
+    // actualStart is when the meeting first went live; reopening an ended
+    // meeting keeps the original start rather than rewriting history.
+    { $set: { status: "live" }, $min: { actualStart: now }, $unset: { actualEnd: "" } },
     { new: true }
   );
 
