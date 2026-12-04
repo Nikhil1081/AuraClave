@@ -77,3 +77,52 @@ describe("Google integration contract", () => {
     expect(response.headers.location).not.toContain("evil.example");
   });
 });
+
+/**
+ * View-only streaming. Runs with no LiveKit configured, which is the state the
+ * test environment is in; what matters here is that the public watch endpoint
+ * exists, validates, and cannot be talked into issuing a token.
+ */
+describe("view-only streaming contract", () => {
+  it("leaves the watch endpoint public, since viewers have no account", async () => {
+    const response = await request(app)
+      .post("/api/v1/meetings/watch")
+      .send({ roomName: "aura-abc123-de45", key: "0123456789abcdef" });
+    expect(response.status).not.toBe(401);
+  });
+
+  it("rejects a watch request with no key rather than issuing a token", async () => {
+    const response = await request(app).post("/api/v1/meetings/watch").send({ roomName: "aura-abc123-de45" });
+    expect(response.status).toBe(400);
+    expect(response.body).not.toHaveProperty("data.token");
+  });
+
+  it("rejects a key too short to be a real one", async () => {
+    const response = await request(app)
+      .post("/api/v1/meetings/watch")
+      .send({ roomName: "aura-abc123-de45", key: "short" });
+    expect(response.status).toBe(400);
+  });
+
+  it("keeps the streaming toggle behind a session", async () => {
+    const response = await request(app)
+      .post("/api/v1/meetings/507f1f77bcf86cd799439011/streaming")
+      .send({ enabled: true });
+    expect(response.status).toBe(401);
+  });
+
+  it("keeps the host's watch link behind a session", async () => {
+    const response = await request(app).get("/api/v1/meetings/507f1f77bcf86cd799439011/streaming");
+    expect(response.status).toBe(401);
+  });
+
+  it("never returns a token in any of these refusals", async () => {
+    const responses = await Promise.all([
+      request(app).post("/api/v1/meetings/watch").send({ roomName: "x", key: "y" }),
+      request(app).post("/api/v1/meetings/507f1f77bcf86cd799439011/streaming").send({ enabled: true })
+    ]);
+    for (const response of responses) {
+      expect(JSON.stringify(response.body)).not.toMatch(/"token"\s*:/);
+    }
+  });
+});

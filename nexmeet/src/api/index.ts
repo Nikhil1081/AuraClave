@@ -363,6 +363,28 @@ export const meetingApi = {
   end(meetingId: string) {
     return requestData(`/meetings/${meetingId}/end`, { method: "POST" });
   },
+
+  /** Host-only. Survives a page reload without reminting the key. */
+  getStreaming(meetingId: string) {
+    return requestData<{ streaming: boolean; watchUrl: string | null }>(`/meetings/${meetingId}/streaming`);
+  },
+
+  /** Host-only. Turning it off remints the key, invalidating shared links. */
+  setStreaming(meetingId: string, enabled: boolean) {
+    return requestData<{ streaming: boolean; watchUrl: string | null }>(`/meetings/${meetingId}/streaming`, {
+      method: "POST",
+      body: { enabled }
+    });
+  },
+
+  /** Public: exchanges a watch link for a token that can subscribe, not publish. */
+  watch(input: { roomName: string; key: string; displayName?: string }) {
+    return requestData<{
+      token: string;
+      url: string;
+      meeting: { id: string; title: string; roomName: string };
+    }>("/meetings/watch", { method: "POST", body: input, anonymous: true });
+  },
   waiting(meetingId: string) {
     return requestData<{
       isHost: boolean;

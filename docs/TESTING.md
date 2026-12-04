@@ -1,6 +1,6 @@
 # AuraClave testing report
 
-162 specs. **96 pass. 66 are written but unverified**, for the reason in
+168 specs. **102 pass. 66 are written but unverified**, for the reason in
 section 3 — read that before relying on them.
 
 ```bash
@@ -14,7 +14,7 @@ cd ../nexmeet && npm run typecheck && npm run build
 
 ---
 
-## 1. What passes now (96 specs)
+## 1. What passes now (102 specs)
 
 No database needed. These run in about 5 seconds.
 
@@ -32,7 +32,7 @@ No database needed. These run in about 5 seconds.
 | `secretBox.test.ts` | Round-trip, that the plaintext never appears in the stored value, a fresh ciphertext each time, refusal under a different key, refusal of a tampered ciphertext, and null rather than a throw on junk |
 | `unread.test.ts` | That unread counting stays in the database (`$sum`, never `$push`), that each channel is windowed by its own last-read mark, that a member with no mark has read nothing, that the caller's own and deleted messages are excluded, and that no query is issued for a caller who belongs to nothing |
 
-### HTTP contract — 46 specs
+### HTTP contract — 52 specs
 
 `contract/api-contract.test.ts`, via supertest against the real app with no
 database.

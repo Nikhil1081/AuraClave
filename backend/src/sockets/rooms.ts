@@ -29,6 +29,7 @@ export const SOCKET_EVENTS = {
   MEETING_WAITING_LIST: "meeting:waiting_list",
   MEETING_ADMISSION: "meeting:admission",
   MEETING_PARTICIPANT: "meeting:participant",
+  MEETING_STREAMING: "meeting:streaming",
   TASK_CREATED: "task:created",
   TASK_UPDATED: "task:updated",
   AI_SUMMARY_READY: "ai:summary_ready",

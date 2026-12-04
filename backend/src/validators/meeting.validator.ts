@@ -91,3 +91,15 @@ export const meetingListQuery = paginationQuery.extend({
   scope: z.enum(["upcoming", "past", "all"]).default("upcoming"),
   workspaceId: objectId.optional()
 });
+
+/** Toggling view-only streaming for a meeting. */
+export const streamingSchema = z.object({
+  enabled: z.boolean()
+});
+
+/** Exchanging a watch link for a subscribe-only token. */
+export const watchSchema = z.object({
+  roomName: z.string().min(3).max(120),
+  key: z.string().min(10).max(200),
+  displayName: z.string().max(60).optional()
+});

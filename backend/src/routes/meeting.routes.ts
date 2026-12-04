@@ -12,11 +12,21 @@ import {
   moderationSchema,
   rsvpSchema,
   scheduleMeetingSchema,
-  updateMeetingSchema
+  streamingSchema,
+  updateMeetingSchema,
+  watchSchema
 } from "../validators/meeting.validator.js";
 import * as controller from "../controllers/meeting.controller.js";
 
 const router = Router();
+
+/**
+ * Public, and before the auth gate on purpose: the point of a watch link is
+ * that somebody without an AuraClave account can open it. The watch key is the
+ * only credential, and the token it returns cannot publish.
+ */
+router.post("/watch", writeLimiter, validate({ body: watchSchema }), asyncHandler(controller.watchToken));
+
 router.use(requireAuth);
 
 router.get("/", validate({ query: meetingListQuery }), asyncHandler(controller.list));
@@ -41,6 +51,18 @@ router.post(
 );
 router.post("/:meetingId/leave", validate({ params: idParam("meetingId") }), asyncHandler(controller.leave));
 router.post("/:meetingId/end", validate({ params: idParam("meetingId") }), asyncHandler(controller.endForEveryone));
+
+router.get(
+  "/:meetingId/streaming",
+  validate({ params: idParam("meetingId") }),
+  asyncHandler(controller.getStreaming)
+);
+router.post(
+  "/:meetingId/streaming",
+  writeLimiter,
+  validate({ params: idParam("meetingId"), body: streamingSchema }),
+  asyncHandler(controller.setStreaming)
+);
 
 router.get("/:meetingId/waiting", validate({ params: idParam("meetingId") }), asyncHandler(controller.waitingList));
 router.post(

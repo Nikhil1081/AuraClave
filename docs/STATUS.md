@@ -234,6 +234,26 @@ Security notes worth keeping in mind when changing this:
 
 ---
 
+## 3c. View-only streaming
+
+A host can share a watch link that lets people follow a meeting without
+joining it. No egress and no bill: a viewer joins the same LiveKit room on a
+token granted `canPublish: false`, so the restriction is enforced by LiveKit
+rather than by hiding buttons in the UI.
+
+- `/watch/:roomName?key=…` is public, because the point is that somebody
+  without an AuraClave account can open it. The key is the only credential, so
+  it is 24 random bytes, compared in constant time, and only exchangeable while
+  the host has streaming switched on and the meeting has not ended.
+- Turning streaming off remints the key, which is what actually revokes links
+  already shared. `GET /meetings/:id/streaming` lets a host who reloaded
+  recover the current link rather than restarting the stream and breaking it
+  for everyone already watching.
+- The honest limit: this scales to as many subscribers as the LiveKit plan
+  allows, not to a broadcast audience.
+
+---
+
 ## 4. Known limitations
 
 ### Needs a credential you hold
@@ -249,12 +269,20 @@ Security notes worth keeping in mind when changing this:
 
 - **Microsoft / Outlook calendar sync.** Not implemented. Google is (see
   below); Microsoft would need its own app registration and consent.
-- **Meeting recording.** The `Meeting.recording` fields and the LiveKit
-  `egress_ended` webhook handler exist, but no egress is ever started. Needs a
-  LiveKit Egress configuration and somewhere to store the output.
+- **Server-side recording.** Recording is client-side: the host's browser
+  captures with `MediaRecorder` and downloads a WebM file, which costs nothing
+  to run. It is open to any participant, not just the host. Two honest limits:
+  it captures one video track rather than a composite of everyone, and it stops
+  if the tab is closed. A composited server-side recording needs LiveKit
+  Egress, which is billed, so it is deliberately not wired up. **Nobody else in
+  the meeting is told a recording is running** — worth closing before real use.
 - **Background blur and virtual backgrounds.** Not implemented. Needs
   `@livekit/track-processors` and a visible performance budget.
 - **Breakout rooms.** Not implemented. Needs multi-room token orchestration.
+- **Polls and Q&A.** Not implemented. Both are a model, a few socket events and
+  a panel; no external service needed.
+- **RTMP streaming** to YouTube or similar. Needs LiveKit Egress, which is
+  billed. View-only streaming inside AuraClave is implemented instead (below).
 - **Collaborative whiteboard.** Not implemented. Needs a CRDT or a
   shared-canvas service.
 - **Real-time streaming transcription.** Live captions come from the browser's
@@ -283,7 +311,7 @@ Security notes worth keeping in mind when changing this:
 
 ### Test coverage
 
-162 specs. 96 run with no database and pass. 66 integration specs covering the
+168 specs. 102 run with no database and pass. 66 integration specs covering the
 acceptance-criteria flows are written and gated on `MONGODB_TEST_URI`, and are
 **unverified** — the environment this was built in blocks MongoDB's binary
 downloads, so no mongod could be started. Run them before trusting the

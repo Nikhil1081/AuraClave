@@ -43,6 +43,16 @@ export interface IMeeting extends Document {
     enabled: boolean;
     language: string;
   };
+  /**
+   * View-only streaming. Not an RTMP egress — viewers join the same LiveKit
+   * room on a token that cannot publish, which costs nothing extra.
+   */
+  streaming: {
+    enabled: boolean;
+    /** Unguessable, and reminted whenever streaming is turned back on. */
+    watchKey?: string;
+    startedAt?: Date;
+  };
   notes?: string;
   isPersonalRoom: boolean;
   /** Set once a start reminder has gone out, so it is not sent twice. */
@@ -95,6 +105,13 @@ const meetingSchema = new Schema<IMeeting>(
       url: { type: String, maxlength: 2048 },
       startedAt: { type: Date },
       endedAt: { type: Date }
+    },
+    streaming: {
+      enabled: { type: Boolean, default: false },
+      // select:false so a stray find() cannot hand the key to someone who
+      // should not be able to let strangers watch.
+      watchKey: { type: String, select: false },
+      startedAt: { type: Date }
     },
     transcription: {
       enabled: { type: Boolean, default: false },

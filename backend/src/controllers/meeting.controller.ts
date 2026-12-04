@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import crypto from "crypto";
 import { Types } from "mongoose";
 import { Meeting } from "../models/Meeting.js";
 import { MeetingParticipant } from "../models/MeetingParticipant.js";
@@ -7,9 +8,11 @@ import { Channel } from "../models/Channel.js";
 import { WorkspaceMember } from "../models/WorkspaceMember.js";
 import { Workspace } from "../models/Workspace.js";
 import { currentUser } from "../middleware/auth.js";
+import { env } from "../config/env.js";
 import { ApiError } from "../utils/apiError.js";
 import { created, ok } from "../utils/respond.js";
 import { pageMeta, parsePagination } from "../utils/pagination.js";
+import { createSecretToken } from "../utils/tokens.js";
 import { assertWorkspaceMember } from "../middleware/workspace.js";
 import {
   canAccessMeeting,
@@ -719,5 +722,137 @@ export async function attendance(req: Request, res: Response) {
         totalSecondsInMeeting: row.totalSecondsInMeeting,
         sessionCount: row.sessions.length
       }))
+  });
+}
+
+/**
+ * The current stream state and, for a host, the live watch link.
+ *
+ * Without this a host who reloaded mid-stream would see the button reset and
+ * have to restart the stream to get a link — which remints the key and breaks
+ * the link already sent to viewers.
+ */
+export async function getStreaming(req: Request, res: Response) {
+  const user = currentUser(req);
+  const { meeting } = await requireMeetingHost(String(req.params.meetingId), user._id);
+
+  const withKey = await Meeting.findById(meeting._id).select("+streaming.watchKey").lean();
+  if (!withKey?.streaming.enabled || !withKey.streaming.watchKey) {
+    return ok(res, { streaming: false, watchUrl: null });
+  }
+
+  const base = env.frontendUrls[0] ?? "http://localhost:5173";
+  return ok(res, {
+    streaming: true,
+    watchUrl: new URL(`/watch/${meeting.roomName}?key=${withKey.streaming.watchKey}`, base).toString()
+  });
+}
+
+/**
+ * Turns view-only streaming on or off.
+ *
+ * "Streaming" here means extra people can watch without being able to speak,
+ * which is what the feature is for. They join the same room on a token with
+ * canPublish false rather than going out over RTMP, so there is no egress and
+ * no bill. The trade-off is honest and worth knowing: this scales to as many
+ * viewers as the LiveKit plan allows, not to a broadcast audience.
+ */
+export async function setStreaming(req: Request, res: Response) {
+  const user = currentUser(req);
+  const { meeting } = await requireMeetingHost(String(req.params.meetingId), user._id);
+  const { enabled } = req.body as { enabled: boolean };
+
+  if (!enabled) {
+    // Dropping the key is what actually revokes access; anyone holding an old
+    // watch link can no longer exchange it for a token.
+    await Meeting.updateOne(
+      { _id: meeting._id },
+      { $set: { "streaming.enabled": false }, $unset: { "streaming.watchKey": "", "streaming.startedAt": "" } }
+    );
+    realtime.toMeeting(String(meeting._id), SOCKET_EVENTS.MEETING_STREAMING, {
+      meetingId: String(meeting._id),
+      streaming: false
+    });
+    return ok(res, { streaming: false, watchUrl: null });
+  }
+
+  // A fresh key every time it is switched on, so turning it off and on again
+  // genuinely invalidates links shared during the previous session.
+  const { token: watchKey } = createSecretToken(24);
+  await Meeting.updateOne(
+    { _id: meeting._id },
+    { $set: { "streaming.enabled": true, "streaming.watchKey": watchKey, "streaming.startedAt": new Date() } }
+  );
+
+  realtime.toMeeting(String(meeting._id), SOCKET_EVENTS.MEETING_STREAMING, {
+    meetingId: String(meeting._id),
+    streaming: true
+  });
+
+  recordAudit(
+    { action: "meeting.streaming_enabled", workspace: meeting.workspace, actor: user._id, targetKind: "Meeting", targetId: meeting._id },
+    req
+  );
+
+  const base = env.frontendUrls[0] ?? "http://localhost:5173";
+  return ok(res, {
+    streaming: true,
+    watchUrl: new URL(`/watch/${meeting.roomName}?key=${watchKey}`, base).toString()
+  });
+}
+
+/**
+ * Exchanges a watch key for a token that can subscribe but never publish.
+ *
+ * Public on purpose: the point of a watch link is that someone without an
+ * AuraClave account can open it. The key is the only credential, so it is long
+ * and random, it only works while the host has streaming on, and the grants
+ * below are the real enforcement — LiveKit refuses a publish from this token
+ * whatever the client tries.
+ */
+export async function watchToken(req: Request, res: Response) {
+  const { roomName, key, displayName } = req.body as { roomName: string; key: string; displayName?: string };
+
+  if (!isLiveKitConfigured()) {
+    throw ApiError.unavailable(
+      "Video meetings are not configured on this server. Set LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET."
+    );
+  }
+
+  const meeting = await Meeting.findOne({ roomName: roomName.toLowerCase() }).select("+streaming.watchKey");
+  if (!meeting || !meeting.streaming.enabled || !meeting.streaming.watchKey) {
+    throw ApiError.notFound("This meeting is not being streamed.");
+  }
+
+  // Constant-time compare: a watch key is a credential, and comparing it with
+  // === leaks its prefix to anyone willing to measure.
+  const provided = Buffer.from(String(key ?? ""));
+  const expected = Buffer.from(meeting.streaming.watchKey);
+  const matches =
+    provided.length === expected.length && crypto.timingSafeEqual(provided, expected);
+  if (!matches) throw ApiError.forbidden("That watch link is not valid.");
+
+  if (meeting.status === "ended" || meeting.status === "cancelled") {
+    throw ApiError.badRequest("This meeting has ended.");
+  }
+
+  const name = (displayName ?? "").trim().slice(0, 60) || "Viewer";
+  const token = await createMeetingToken({
+    roomName: meeting.roomName,
+    identity: `viewer-${createSecretToken(12).token}`,
+    name,
+    metadata: { role: "viewer" },
+    grants: {
+      canPublish: false,
+      canSubscribe: true,
+      canPublishData: false,
+      roomAdmin: false
+    }
+  });
+
+  return ok(res, {
+    token,
+    url: env.livekit.url,
+    meeting: { id: String(meeting._id), title: meeting.title, roomName: meeting.roomName }
   });
 }

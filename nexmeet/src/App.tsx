@@ -17,6 +17,7 @@ import NotFoundPage from "./pages/NotFoundPage";
  */
 const AppShell = lazy(() => import("./components/layout/AppShell"));
 const MeetingPage = lazy(() => import("./pages/Meeting"));
+const WatchPage = lazy(() => import("./pages/Watch"));
 
 const HomePage = lazy(() => import("./pages/app/HomePage"));
 const ActivityPage = lazy(() => import("./pages/app/ActivityPage"));
@@ -98,6 +99,11 @@ export default function App() {
             </Protected>
           }
         />
+
+        {/* View-only stream. Deliberately not wrapped in Protected: the watch
+            key in the URL is the credential, so someone without an account can
+            open it. */}
+        <Route path="/watch/:roomName" element={<WatchPage />} />
 
         {/* Pre-2.0 links. */}
         <Route path="/dashboard" element={<Navigate to="/app" replace />} />

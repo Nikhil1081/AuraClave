@@ -3551,3 +3551,55 @@
 .button.google svg {
   flex-shrink: 0;
 }
+
+/* View-only stream page. */
+.watch-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 10px;
+  width: 100%;
+  height: 100%;
+  align-content: start;
+}
+.watch-tile {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #121826;
+  border: 1px solid var(--line);
+  display: grid;
+  place-items: center;
+}
+.watch-tile video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.watch-tile-placeholder {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 24px;
+  font-weight: 700;
+  color: #fff;
+  background: linear-gradient(135deg, #638cff, #7865ed);
+}
+.watch-tile-name {
+  position: absolute;
+  left: 10px;
+  bottom: 9px;
+  font-size: 11px;
+  color: #e6eaf2;
+  background: #080b12aa;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+
+/* The host's stream toggle, lit while a stream is running. */
+.control-btn.streaming-on {
+  background: #dc2626 !important;
+  color: #ffffff !important;
+}

@@ -32,7 +32,8 @@ import {
   ChevronDown,
   ChevronUp,
   Edit2,
-  CircleSlash
+  CircleSlash,
+  Radio as RadioIcon
 } from "lucide-react";
 import Brand from "./Brand";
 import ShareMeetingModal from "./ShareMeetingModal";
@@ -42,7 +43,7 @@ import { useAuraWeave, type AuraWeavePeer } from "../lib/auraweave";
 import { useAuth } from "../contexts/AuthContext";
 import { useLanguage } from "../contexts/LanguageContext";
 import { aiApi, meetingApi } from "../api/index.js";
-import { Modal } from "./ui/index.js";
+import { Field, Modal } from "./ui/index.js";
 import { useSocketEvent } from "../hooks/useSocketEvent.js";
 import { SOCKET_EVENTS } from "../lib/socket.js";
 
@@ -70,6 +71,12 @@ export default function AuraWeaveConference({
   const [endError, setEndError] = useState("");
   /** Set when the host ends the meeting, so everyone sees why the room closed. */
   const [endedByHost, setEndedByHost] = useState(false);
+  const [streamOpen, setStreamOpen] = useState(false);
+  const [streaming, setStreaming] = useState(false);
+  const [watchUrl, setWatchUrl] = useState("");
+  const [streamBusy, setStreamBusy] = useState(false);
+  const [streamError, setStreamError] = useState("");
+  const [watchCopied, setWatchCopied] = useState(false);
   const meetingPageRef = useRef<HTMLDivElement>(null);
 
   // Custom Meeting Name State
@@ -511,6 +518,60 @@ export default function AuraWeaveConference({
     if (isHost) return;
     setEndedByHost(true);
   });
+
+  // Pick up a stream already running, so reloading the page does not lose the
+  // link that viewers are already using.
+  useEffect(() => {
+    if (!isHost || !meetingId) return;
+    let active = true;
+    void (async () => {
+      try {
+        const result = await meetingApi.getStreaming(meetingId);
+        if (!active) return;
+        setStreaming(result.streaming);
+        setWatchUrl(result.watchUrl ?? "");
+      } catch {
+        // Not knowing is harmless: the button simply shows the idle state.
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [isHost, meetingId]);
+
+  /**
+   * Turns view-only streaming on or off.
+   *
+   * Viewers join the same room on a token that cannot publish, so this costs
+   * nothing beyond the extra subscribers. Switching it off remints the key,
+   * which is what actually invalidates any link already shared.
+   */
+  const toggleStreaming = async (next: boolean) => {
+    if (!meetingId || streamBusy) return;
+    setStreamBusy(true);
+    setStreamError("");
+    try {
+      const result = await meetingApi.setStreaming(meetingId, next);
+      setStreaming(result.streaming);
+      setWatchUrl(result.watchUrl ?? "");
+      setWatchCopied(false);
+    } catch (error) {
+      setStreamError(error instanceof Error ? error.message : "Could not change the stream.");
+    } finally {
+      setStreamBusy(false);
+    }
+  };
+
+  const copyWatchUrl = async () => {
+    if (!watchUrl) return;
+    try {
+      await navigator.clipboard.writeText(watchUrl);
+      setWatchCopied(true);
+      setTimeout(() => setWatchCopied(false), 2000);
+    } catch {
+      setStreamError("Could not copy. Select the link and copy it manually.");
+    }
+  };
 
   const moderateParticipant = async (
     action: "mute" | "remove",
@@ -1166,6 +1227,19 @@ export default function AuraWeaveConference({
               {isHost && (
                 <button
                   type="button"
+                  className={`control-btn${streaming ? " streaming-on" : ""}`}
+                  onClick={() => setStreamOpen(true)}
+                  title="Share a view-only link so people can watch without joining"
+                  aria-label="Live stream"
+                >
+                  <RadioIcon size={isCompactToolbar ? 19 : 20} />
+                  <span className="btn-label">{streaming ? "Live" : "Stream"}</span>
+                </button>
+              )}
+
+              {isHost && (
+                <button
+                  type="button"
                   className="control-btn end-btn"
                   onClick={() => setConfirmEnd(true)}
                   title="End the meeting for everyone"
@@ -1181,6 +1255,65 @@ export default function AuraWeaveConference({
       </footer>
 
       {/* Share Modal */}
+      <Modal
+        open={streamOpen}
+        title="Stream to view-only viewers"
+        onClose={() => setStreamOpen(false)}
+        footer={
+          <button type="button" className="ac-btn ac-btn-ghost" onClick={() => setStreamOpen(false)}>
+            Close
+          </button>
+        }
+      >
+        <p className="ac-muted" style={{ margin: 0, lineHeight: 1.65 }}>
+          Anyone with the link can watch and listen. They cannot speak, turn on a camera, share a screen or send chat —
+          the server issues them a token that is not allowed to publish, so it is not a matter of hidden buttons.
+        </p>
+        <p className="ac-small ac-dim" style={{ margin: 0 }}>
+          Viewers do not need an AuraClave account. Turning the stream off invalidates the link, so sharing it again
+          later means sharing a new one.
+        </p>
+
+        {streamError && (
+          <p className="ac-small" style={{ color: "var(--ac-danger)", margin: 0 }}>
+            {streamError}
+          </p>
+        )}
+
+        {streaming && watchUrl ? (
+          <>
+            <Field label="Watch link" hint="Send this to whoever should watch.">
+              <input className="ac-input" readOnly value={watchUrl} onFocus={(event) => event.target.select()} />
+            </Field>
+            <div className="ac-row">
+              <button type="button" className="ac-btn ac-btn-primary" onClick={() => void copyWatchUrl()}>
+                {watchCopied ? "Copied" : "Copy link"}
+              </button>
+              <button
+                type="button"
+                className="ac-btn ac-btn-danger"
+                onClick={() => void toggleStreaming(false)}
+                disabled={streamBusy}
+              >
+                {streamBusy ? "Stopping…" : "Stop streaming"}
+              </button>
+            </div>
+          </>
+        ) : (
+          <div>
+            <button
+              type="button"
+              className="ac-btn ac-btn-primary"
+              onClick={() => void toggleStreaming(true)}
+              disabled={streamBusy}
+            >
+              <RadioIcon size={15} />
+              {streamBusy ? "Starting…" : "Start streaming"}
+            </button>
+          </div>
+        )}
+      </Modal>
+
       <Modal
         open={confirmEnd}
         title="End this meeting for everyone?"
