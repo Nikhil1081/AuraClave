@@ -284,6 +284,74 @@ export default function Home() {
         </div>
       </section>
 
+      {/* About */}
+      <section className="about-strip container" id="about">
+        <div className="section-heading">
+          <div className="eyebrow">ABOUT AURACLAVE</div>
+          <h2>
+            Built for the rooms
+            <br />
+            the big tools overlook.
+          </h2>
+          <p>
+            AuraClave is a video meeting and collaboration platform for tuition and coaching
+            centres and small IT teams &mdash; places that need dependable meetings and
+            recordings, and will never buy a per-seat enterprise plan.
+          </p>
+        </div>
+
+        <div className="about-grid">
+          <article className="about-panel">
+            <h3>What we do</h3>
+            <p>
+              A meeting is only half the value. The other half is what remains afterwards for
+              the people who could not attend. AuraClave is built around that: every session
+              leaves behind a recording, a summary and the decisions taken, available to
+              everyone who belonged in the room.
+            </p>
+            <p>
+              Captions and a multilingual interface mean a class does not have to happen in
+              one language to be understood in another.
+            </p>
+          </article>
+
+          <article className="about-panel">
+            <h3>What you get</h3>
+            <ul className="about-list">
+              <li>Video meetings with live speech captions</li>
+              <li>Recordings shared with everyone who had access</li>
+              <li>View-only live streaming</li>
+              <li>Polls and Q&amp;A with server-enforced anonymity</li>
+              <li>AI meeting summaries and action items</li>
+              <li>Google Calendar and Drive integration</li>
+              <li>Workspaces for a team or a batch</li>
+              <li>Chat, tasks and meeting history</li>
+            </ul>
+          </article>
+
+          <article className="about-panel">
+            <h3>Who it is for</h3>
+            <ul className="about-list">
+              <li>Tuition and coaching centres</li>
+              <li>Trainers and independent educators</li>
+              <li>Small and mid-sized IT teams</li>
+              <li>Anyone who loses time to a missed session</li>
+            </ul>
+            <h3 className="about-subhead">Get in touch</h3>
+            <p className="about-contact">
+              <a href="mailto:nikhilofficial1324@gmail.com">nikhilofficial1324@gmail.com</a>
+              <a
+                href="https://www.linkedin.com/company/auraclave/"
+                target="_blank"
+                rel="noreferrer noopener"
+              >
+                AuraClave on LinkedIn
+              </a>
+            </p>
+          </article>
+        </div>
+      </section>
+
       {/* Team */}
       <section className="team-strip container" id="team">
         <div className="section-heading">
@@ -321,7 +389,7 @@ export default function Home() {
       </section>
 
       {/* Bottom CTA */}
-      <section className="bottom-cta container" id="about">
+      <section className="bottom-cta container">
         <div>
           <div className="eyebrow">CONNECT WITHOUT LIMITS</div>
           <h2>
