@@ -20,11 +20,18 @@ export default function SettingsPage() {
   const { current } = useWorkspace();
   const { theme, setTheme } = useTheme();
 
-  // Google's callback lands here with ?google=..., so open the tab that shows
-  // the outcome rather than leaving the result on a tab nobody is looking at.
-  const [tab, setTab] = useState<Tab>(() =>
-    new URLSearchParams(window.location.search).has("google") ? "connections" : "profile"
-  );
+  // Deep links decide which tab opens. Google's callback lands here with
+  // ?google=..., and other pages link in with ?tab=... — without this they
+  // would all dump the person on Profile, with the thing they came for on a
+  // tab nobody told them to click.
+  const [tab, setTab] = useState<Tab>(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("google")) return "connections";
+
+    const requested = params.get("tab");
+    const known: Tab[] = ["profile", "connections", "notifications", "ai", "workspace", "server"];
+    return known.includes(requested as Tab) ? (requested as Tab) : "profile";
+  });
   const [fullName, setFullName] = useState(user?.fullName ?? "");
   const [title, setTitle] = useState(user?.title ?? "");
   const [avatarUrl, setAvatarUrl] = useState(user?.avatarUrl ?? "");

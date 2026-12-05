@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Bot, FileText, Hash, Search, Users, Video } from "lucide-react";
+import { Bot, FileText, Hash, Search, UserPlus, Users, Video } from "lucide-react";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { searchApi, type SearchResults } from "../../api/index.js";
 import { Alert, Avatar, EmptyState, LoadingBlock, RelativeTime, formatBytes } from "../../components/ui/index.js";
@@ -124,7 +124,16 @@ export default function SearchPage() {
         <EmptyState
           icon={<Search size={20} />}
           title={`Nothing matched "${query.trim()}"`}
-          description="Search covers only the workspaces, channels and meetings you have access to."
+          description="Search covers only the workspaces, channels and meetings you have access to. Someone who has an AuraClave account but is not in a workspace with you will not appear here."
+          action={
+            // Looking for a person who is not a colleague yet is the most
+            // common reason to land on this screen, and the empty state used
+            // to be a dead end: correct, but with nowhere to go next.
+            <Link className="ac-btn ac-btn-outline ac-btn-sm" to="/app/settings?tab=workspace">
+              <UserPlus size={14} />
+              Invite someone to this workspace
+            </Link>
+          }
         />
       )}
 
