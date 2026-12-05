@@ -5,6 +5,7 @@ import { notificationApi, type Notification } from "../../api/index.js";
 import { useSocketEvent } from "../../hooks/useSocketEvent.js";
 import { SOCKET_EVENTS } from "../../lib/socket.js";
 import { Alert, EmptyState, LoadingBlock, RelativeTime } from "../../components/ui/index.js";
+import { resolveNotificationLink } from "../../lib/notificationLink.js";
 
 const TYPE_LABEL: Record<string, string> = {
   message: "Message",
@@ -55,7 +56,7 @@ export default function ActivityPage() {
         // Navigation still happens.
       }
     }
-    if (notification.link) navigate(notification.link.startsWith("/app") ? notification.link : `/app${notification.link}`);
+    if (notification.link) navigate(resolveNotificationLink(notification.link));
   }
 
   return (

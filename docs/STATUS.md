@@ -331,7 +331,7 @@ fires — so `__tests__/unit/socketEvents.test.ts` compares the two files.
 
 ### Test coverage
 
-184 specs. 118 run with no database and pass. 66 integration specs covering the
+188 specs. 122 run with no database and pass. 66 integration specs covering the
 acceptance-criteria flows are written and gated on `MONGODB_TEST_URI`, and are
 **unverified** — the environment this was built in blocks MongoDB's binary
 downloads, so no mongod could be started. Run them before trusting the

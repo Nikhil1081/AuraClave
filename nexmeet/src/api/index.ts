@@ -131,6 +131,24 @@ export const workspaceApi = {
   revokeInvitation(workspaceId: string, invitationId: string) {
     return requestData(`/workspaces/${workspaceId}/invitations/${invitationId}`, { method: "DELETE" });
   },
+  previewInvitation(token: string) {
+    return requestData<{
+      workspaceName: string;
+      invitedBy: string;
+      role: string;
+      email: string;
+      status: "pending" | "accepted" | "declined" | "revoked" | "expired";
+      matchesSignedInAccount: boolean;
+    }>(`/workspaces/invitations/${encodeURIComponent(token)}`);
+  },
+
+  declineInvitation(token: string) {
+    return requestData<{ declined: boolean }>("/workspaces/invitations/decline", {
+      method: "POST",
+      body: { token }
+    });
+  },
+
   acceptInvitation(token: string) {
     return requestData<Workspace>("/workspaces/invitations/accept", { method: "POST", body: { token } });
   },

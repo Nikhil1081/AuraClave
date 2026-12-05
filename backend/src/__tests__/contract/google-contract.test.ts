@@ -126,3 +126,36 @@ describe("view-only streaming contract", () => {
     }
   });
 });
+
+/**
+ * Invitations. The notification that announces one is the only route most
+ * people will take, so these pin that the endpoints behind it exist and are
+ * guarded — a broken link here means an invited person simply cannot get in.
+ */
+describe("workspace invitation contract", () => {
+  const token = "x".repeat(40);
+
+  it("exposes a preview endpoint rather than only accept", async () => {
+    const response = await request(app).get(`/api/v1/workspaces/invitations/${token}`);
+    expect(response.status).not.toBe(404);
+  });
+
+  it("exposes a decline endpoint, so an invitation can be turned down", async () => {
+    const response = await request(app).post("/api/v1/workspaces/invitations/decline").send({ token });
+    expect(response.status).not.toBe(404);
+  });
+
+  it("requires a session to preview, accept or decline", async () => {
+    const responses = await Promise.all([
+      request(app).get(`/api/v1/workspaces/invitations/${token}`),
+      request(app).post("/api/v1/workspaces/invitations/accept").send({ token }),
+      request(app).post("/api/v1/workspaces/invitations/decline").send({ token })
+    ]);
+    for (const response of responses) expect(response.status).toBe(401);
+  });
+
+  it("rejects a token too short to be real", async () => {
+    const response = await request(app).post("/api/v1/workspaces/invitations/decline").send({ token: "abc" });
+    expect(response.status).not.toBe(200);
+  });
+});

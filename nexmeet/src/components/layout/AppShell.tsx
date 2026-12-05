@@ -31,6 +31,7 @@ import { useSocketEvent } from "../../hooks/useSocketEvent.js";
 import { SOCKET_EVENTS, connectSocket } from "../../lib/socket.js";
 import { Alert, Avatar, EmptyState, RelativeTime } from "../ui/index.js";
 import CreateWorkspaceModal from "./CreateWorkspaceModal.js";
+import { resolveNotificationLink } from "../../lib/notificationLink.js";
 
 interface NavEntry {
   to: string;
@@ -184,7 +185,7 @@ export default function AppShell() {
       }
     }
     setNotificationsOpen(false);
-    if (notification.link) navigate(notification.link.startsWith("/app") ? notification.link : `/app${notification.link}`);
+    if (notification.link) navigate(resolveNotificationLink(notification.link));
   }
 
   function renderNavGroup(label: string, entries: NavEntry[]) {

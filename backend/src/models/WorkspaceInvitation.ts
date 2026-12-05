@@ -7,7 +7,7 @@ export interface IWorkspaceInvitation extends Document {
   role: WorkspaceRole;
   invitedBy: Types.ObjectId;
   tokenHash: string;
-  status: "pending" | "accepted" | "revoked" | "expired";
+  status: "pending" | "accepted" | "declined" | "revoked" | "expired";
   acceptedBy?: Types.ObjectId;
   acceptedAt?: Date;
   expiresAt: Date;
@@ -22,7 +22,7 @@ const workspaceInvitationSchema = new Schema<IWorkspaceInvitation>(
     role: { type: String, enum: WORKSPACE_ROLES, default: "member" },
     invitedBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
     tokenHash: { type: String, required: true, index: true },
-    status: { type: String, enum: ["pending", "accepted", "revoked", "expired"], default: "pending" },
+    status: { type: String, enum: ["pending", "accepted", "declined", "revoked", "expired"], default: "pending" },
     acceptedBy: { type: Schema.Types.ObjectId, ref: "User" },
     acceptedAt: { type: Date },
     expiresAt: { type: Date, required: true }

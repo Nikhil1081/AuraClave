@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { z } from "zod";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { requireAuth } from "../middleware/auth.js";
 import { requireWorkspaceRole } from "../middleware/workspace.js";
@@ -21,7 +22,13 @@ router.use(requireAuth);
 
 router.get("/", asyncHandler(controller.listMine));
 router.post("/", writeLimiter, validate({ body: createWorkspaceSchema }), asyncHandler(controller.create));
+router.get(
+  "/invitations/:token",
+  validate({ params: z.object({ token: z.string().min(10).max(200) }) }),
+  asyncHandler(controller.previewInvitation)
+);
 router.post("/invitations/accept", validate({ body: acceptInviteSchema }), asyncHandler(controller.acceptInvitation));
+router.post("/invitations/decline", validate({ body: acceptInviteSchema }), asyncHandler(controller.declineInvitation));
 
 router.get("/:workspaceId", requireWorkspaceRole("guest"), asyncHandler(controller.getOne));
 router.patch(

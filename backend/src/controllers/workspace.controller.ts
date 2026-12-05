@@ -504,3 +504,70 @@ export async function restore(req: Request, res: Response) {
   recordAudit({ action: "workspace.restored", workspace: workspace._id }, req);
   return ok(res, { archived: false });
 }
+
+/**
+ * What an invitation is, before deciding on it.
+ *
+ * The page the invitee lands on used to accept the moment it loaded, so
+ * merely clicking a notification joined them to a workspace with no way back
+ * and nothing shown about what they were joining. This is what lets that page
+ * ask first.
+ *
+ * The token is the credential, so nothing here is returned until it matches a
+ * live invitation, and the caller is told whether it was addressed to the
+ * account they are signed in as rather than discovering that only on accept.
+ */
+export async function previewInvitation(req: Request, res: Response) {
+  const user = currentUser(req);
+  const { token } = req.params as { token: string };
+
+  const invitation = await WorkspaceInvitation.findOne({ tokenHash: hashToken(token) });
+  if (!invitation) throw ApiError.notFound("That invitation link is not valid.");
+
+  const [workspace, inviter] = await Promise.all([
+    Workspace.findById(invitation.workspace).select("name").lean(),
+    User.findById(invitation.invitedBy).select("fullName").lean()
+  ]);
+  if (!workspace) throw ApiError.notFound("That workspace is no longer available.");
+
+  const expired = invitation.expiresAt.getTime() < Date.now();
+
+  return ok(res, {
+    workspaceName: workspace.name,
+    invitedBy: inviter?.fullName ?? "Someone",
+    role: invitation.role,
+    email: invitation.email,
+    status: expired && invitation.status === "pending" ? "expired" : invitation.status,
+    // The invite is bound to one mailbox, so say up front whether this
+    // account can act on it instead of letting them press Accept and fail.
+    matchesSignedInAccount: invitation.email === user.email
+  });
+}
+
+/** Turns an invitation down. The inviter is told, so it is not left pending. */
+export async function declineInvitation(req: Request, res: Response) {
+  const user = currentUser(req);
+  const { token } = req.body as { token: string };
+
+  const invitation = await WorkspaceInvitation.findOne({ tokenHash: hashToken(token), status: "pending" });
+  if (!invitation) throw ApiError.badRequest("That invitation is invalid or has already been answered.");
+  if (invitation.email !== user.email) {
+    throw ApiError.forbidden(`This invitation was sent to ${invitation.email}.`);
+  }
+
+  invitation.status = "declined";
+  await invitation.save();
+
+  const workspace = await Workspace.findById(invitation.workspace).select("name").lean();
+  await notify({
+    user: invitation.invitedBy,
+    actor: user._id,
+    workspace: invitation.workspace,
+    type: "workspace_invite",
+    title: `${user.fullName} declined your invitation to ${workspace?.name ?? "the workspace"}`,
+    entity: { kind: "workspace", id: invitation.workspace }
+  });
+
+  recordAudit({ action: "workspace.invite_declined", workspace: invitation.workspace, actor: user._id }, req);
+  return ok(res, { declined: true });
+}
