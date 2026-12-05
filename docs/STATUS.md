@@ -276,6 +276,25 @@ fires — so `__tests__/unit/socketEvents.test.ts` compares the two files.
 
 ---
 
+## 3e. A note on `Meeting.access.requireWorkspaceMembership`
+
+The flag is stored and accepted by the update endpoint but currently
+constrains nothing, and that is deliberate rather than overlooked.
+
+Access to a workspace meeting is decided by workspace membership alone. A
+non-member is refused whatever `openToAll` says, because that branch requires
+the meeting to have no workspace at all — so membership is already required
+unconditionally and the flag has nothing left to gate.
+
+It used to be read as its own opposite: a member was admitted only when the
+flag was *off*, falling through to an admin-only check otherwise. Switching on
+"require workspace membership" therefore locked out every ordinary member and
+left the meeting open to admins only. Pinned now by
+`__tests__/unit/meetingAccess.test.ts`, including that a non-member stays out
+of a workspace meeting even though `openToAll` defaults to true.
+
+---
+
 ## 4. Known limitations
 
 ### Needs a credential you hold
@@ -331,7 +350,7 @@ fires — so `__tests__/unit/socketEvents.test.ts` compares the two files.
 
 ### Test coverage
 
-188 specs. 122 run with no database and pass. 66 integration specs covering the
+196 specs. 130 run with no database and pass. 66 integration specs covering the
 acceptance-criteria flows are written and gated on `MONGODB_TEST_URI`, and are
 **unverified** — the environment this was built in blocks MongoDB's binary
 downloads, so no mongod could be started. Run them before trusting the

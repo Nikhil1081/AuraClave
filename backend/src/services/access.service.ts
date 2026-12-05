@@ -109,12 +109,22 @@ export async function assertMeetingVisible(
   }
 
   // Workspace meetings are discoverable by members; an ad-hoc meeting is not.
+  //
+  // Membership alone is the test. This used to admit a member only when
+  // `requireWorkspaceMembership` was off, falling through to an admin-only
+  // check otherwise — which inverted the flag's meaning: switching on
+  // "require workspace membership" locked out every ordinary member and left
+  // the meeting open to admins only, the exact opposite of what it says.
+  //
+  // The flag is not consulted here any more, and nothing is loosened by that:
+  // somebody outside the workspace is still refused below, whatever
+  // `openToAll` says, because that branch requires the meeting to have no
+  // workspace at all. A workspace meeting already requires membership
+  // unconditionally, so the flag currently constrains nothing. It is left in
+  // place rather than dropped from stored documents, and noted in STATUS.
   if (meeting.workspace) {
     const role = await workspaceRoleOf(meeting.workspace, userId);
-    if (role && !meeting.access.requireWorkspaceMembership) {
-      return { meeting, isHost: false, isCoHost: false, canModerate: false };
-    }
-    if (role && roleAtLeast(role, "admin")) {
+    if (role) {
       return { meeting, isHost: false, isCoHost: false, canModerate: false };
     }
   }
