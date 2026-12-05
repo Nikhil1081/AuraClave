@@ -13,6 +13,29 @@ import LanguageSelector from "../components/LanguageSelector";
 import { useAuth } from "../contexts/AuthContext";
 import { useLanguage } from "../contexts/LanguageContext";
 
+const FOUNDERS = [
+  {
+    name: "Nikhil Vankala",
+    role: "Founder & CEO",
+    initials: "NV",
+    linkedin: "https://www.linkedin.com/in/nikhil-vankala/"
+  },
+  {
+    name: "T Subham Patro",
+    role: "Co-Founder & CTO",
+    initials: "SP",
+    linkedin: "https://www.linkedin.com/in/krazatec/"
+  }
+] as const;
+
+function LinkedInGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" focusable="false">
+      <path d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 9h4v12H3zM10 9h3.8v1.7h.05c.53-.95 1.83-1.95 3.76-1.95C21.3 8.75 22 11 22 14.1V21h-4v-6.1c0-1.45-.03-3.32-2.05-3.32-2.05 0-2.36 1.58-2.36 3.21V21h-3.6z" />
+    </svg>
+  );
+}
+
 export default function Home() {
   const { user } = useAuth();
   const { t } = useLanguage();
@@ -258,6 +281,42 @@ export default function Home() {
             <h3>{t("feat_fast_title")}</h3>
             <p>{t("feat_fast_desc")}</p>
           </article>
+        </div>
+      </section>
+
+      {/* Team */}
+      <section className="team-strip container" id="team">
+        <div className="section-heading">
+          <div className="eyebrow">WHO IS BUILDING THIS</div>
+          <h2>
+            The people
+            <br />
+            behind AuraClave.
+          </h2>
+          <p>A small team building in the open. Say hello.</p>
+        </div>
+        <div className="team-grid">
+          {FOUNDERS.map((person) => (
+            <a
+              key={person.name}
+              className="team-card"
+              href={person.linkedin}
+              target="_blank"
+              rel="noreferrer noopener"
+            >
+              <span className="team-avatar" aria-hidden="true">
+                {person.initials}
+              </span>
+              <span className="team-identity">
+                <strong>{person.name}</strong>
+                <span className="team-role">{person.role}</span>
+              </span>
+              <span className="team-linkedin" aria-hidden="true">
+                <LinkedInGlyph />
+              </span>
+              <span className="sr-only">LinkedIn profile of {person.name}</span>
+            </a>
+          ))}
         </div>
       </section>
 
