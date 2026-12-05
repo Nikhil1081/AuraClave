@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Bot, Check, FileText, FolderOpen, History, Sparkles, TriangleAlert, Users, Video, X } from "lucide-react";
+import { Bot, Check, FileText, FolderOpen, History, Sparkles, Users, Video, X } from "lucide-react";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import {
   aiApi,
@@ -307,7 +307,6 @@ export default function MeetingHistoryPage() {
 
                   {!transcript?.available && (
                     <Alert tone="warning">
-                      <TriangleAlert size={13} style={{ verticalAlign: "-2px", marginRight: 4 }} />
                       There is no transcript for this meeting, so no summary or action items can be produced from it.
                       Turn transcription on for the meeting, and have each participant consent in Settings, before it
                       starts.

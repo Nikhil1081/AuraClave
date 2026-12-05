@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Bot, Sparkles, TriangleAlert } from "lucide-react";
+import { Bot, Sparkles } from "lucide-react";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { aiApi, ApiError, type AiStatus, type AssistantAnswer } from "../../api/index.js";
 import { Alert, EmptyState, Spinner } from "../../components/ui/index.js";
@@ -139,7 +139,6 @@ export default function AssistantPage() {
                     {!turn.answer.grounded && (
                       <div style={{ marginBottom: 12 }}>
                         <Alert tone="warning">
-                          <TriangleAlert size={13} style={{ verticalAlign: "-2px", marginRight: 4 }} />
                           The available transcripts do not contain this. What follows explains what is missing rather
                           than answering the question.
                         </Alert>
