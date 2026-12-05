@@ -18,6 +18,7 @@ import {
   Plus,
   Search,
   Settings,
+  ShieldCheck,
   Sun,
   Users,
   Video,
@@ -49,7 +50,7 @@ interface NavEntry {
 export default function AppShell() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, signOut } = useAuth();
+  const { user, signOut, isPlatformAdmin } = useAuth();
   const { workspaces, current, loading: workspacesLoading, select, create } = useWorkspace();
   const { resolved, toggle } = useTheme();
 
@@ -146,9 +147,12 @@ export default function AppShell() {
       { to: "/app/files", label: "Files", icon: Files },
       { to: "/app/assistant", label: "AI assistant", icon: Bot },
       { to: "/app/search", label: "Search", icon: Search },
-      { to: "/app/settings", label: "Settings", icon: Settings }
+      { to: "/app/settings", label: "Settings", icon: Settings },
+      // Operator-only. Hidden for everyone else; the routes refuse them anyway,
+      // so this is tidiness rather than a control.
+      ...(isPlatformAdmin ? [{ to: "/app/platform", label: "Platform console", icon: ShieldCheck }] : [])
     ],
-    []
+    [isPlatformAdmin]
   );
 
   async function startInstantMeeting() {

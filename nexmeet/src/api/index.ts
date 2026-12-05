@@ -57,7 +57,12 @@ export const authApi = {
   },
 
   me() {
-    return requestData<{ user: PublicUser; settings: UserSettings | null; defaultWorkspace: string | null }>("/auth/me");
+    return requestData<{
+      user: PublicUser;
+      settings: UserSettings | null;
+      defaultWorkspace: string | null;
+      isPlatformAdmin?: boolean;
+    }>("/auth/me");
   },
 
   updateProfile(input: { fullName?: string; avatarUrl?: string; title?: string }) {
@@ -866,5 +871,61 @@ export const recordingApi = {
 
   remove(meetingId: string, recordingId: string) {
     return requestData(`/meetings/${meetingId}/recordings/${recordingId}`, { method: "DELETE" });
+  }
+};
+
+
+export interface PlatformOverview {
+  users: { total: number; newThisWeek: number };
+  workspaces: { total: number; newThisWeek: number };
+  meetingsLast30Days: number;
+  messagesLast30Days: number;
+  loginsThisWeek: number;
+}
+
+export interface PlatformUserRow {
+  id: string;
+  fullName: string;
+  email: string;
+  emailVerified: boolean;
+  createdAt: string;
+  lastLoginAt: string | null;
+  workspaces: number;
+}
+
+export interface PlatformOrgRow {
+  id: string;
+  name: string;
+  slug: string;
+  createdAt: string;
+  owner: { fullName: string; email: string } | null;
+  members: number;
+  meetings: number;
+}
+
+export interface PlatformActivityRow {
+  id: string;
+  action: string;
+  at: string;
+  actor: { fullName: string; email: string } | null;
+  ip: string | null;
+  userAgent: string | null;
+}
+
+export const platformApi = {
+  overview() {
+    return requestData<PlatformOverview>("/platform/overview");
+  },
+  signups() {
+    return requestData<{ since: string; signupsPerDay: { date: string; count: number }[] }>("/platform/signups");
+  },
+  users(search: string) {
+    return requestData<PlatformUserRow[]>("/platform/users", { query: { limit: 50, search } });
+  },
+  organisations() {
+    return requestData<PlatformOrgRow[]>("/platform/organisations", { query: { limit: 50 } });
+  },
+  activity() {
+    return requestData<PlatformActivityRow[]>("/platform/activity", { query: { limit: 50 } });
   }
 };

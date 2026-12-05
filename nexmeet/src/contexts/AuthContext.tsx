@@ -12,6 +12,8 @@ import { connectSocket, disconnectSocket } from "../lib/socket.js";
 
 interface AuthValue {
   user: PublicUser | null;
+  /** Operator access, granted by deploy config rather than any workspace role. */
+  isPlatformAdmin: boolean;
   settings: UserSettings | null;
   /** True only while the first session check is in flight. */
   loading: boolean;
@@ -30,12 +32,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // instead of flashing the sign-in screen while /auth/me is in flight.
   const [user, setUser] = useState<PublicUser | null>(() => tokens.cachedUser<PublicUser>());
   const [settings, setSettings] = useState<UserSettings | null>(null);
+  // Never cached alongside the user: operator access is re-checked by the
+  // server on every session load, and the menu entry is cosmetic anyway —
+  // the routes refuse anyone the server does not recognise.
+  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const loadSession = useCallback(async () => {
     if (!tokens.access()) {
       setUser(null);
       setSettings(null);
+      setIsPlatformAdmin(false);
       setLoading(false);
       return;
     }
@@ -44,6 +51,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const result = await authApi.me();
       setUser(result.user);
       setSettings(result.settings);
+      setIsPlatformAdmin(Boolean(result.isPlatformAdmin));
       tokens.cacheUser(result.user);
       connectSocket();
     } catch (error) {
@@ -52,6 +60,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         tokens.clear();
         setUser(null);
         setSettings(null);
+        setIsPlatformAdmin(false);
       }
     } finally {
       setLoading(false);
@@ -67,6 +76,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return onForcedSignOut(() => {
       setUser(null);
       setSettings(null);
+      setIsPlatformAdmin(false);
       disconnectSocket();
     });
   }, []);
@@ -77,6 +87,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (event.key === "auraclave.accessToken" && !event.newValue) {
         setUser(null);
         setSettings(null);
+        setIsPlatformAdmin(false);
         disconnectSocket();
       }
     }
@@ -88,6 +99,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => ({
       user,
       settings,
+      isPlatformAdmin,
       loading,
 
       async signIn(email, password) {
@@ -96,6 +108,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         connectSocket();
         const result = await authApi.me();
         setSettings(result.settings);
+        setIsPlatformAdmin(Boolean(result.isPlatformAdmin));
       },
 
       async signUp(input) {
@@ -104,6 +117,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         connectSocket();
         const me = await authApi.me();
         setSettings(me.settings);
+        setIsPlatformAdmin(Boolean(me.isPlatformAdmin));
       },
 
       async signOut() {
@@ -111,6 +125,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await authApi.logout();
         setUser(null);
         setSettings(null);
+        setIsPlatformAdmin(false);
       },
 
       async updateProfile(input) {
@@ -126,7 +141,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       refresh: loadSession
     }),
-    [user, settings, loading, loadSession]
+    [user, settings, isPlatformAdmin, loading, loadSession]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

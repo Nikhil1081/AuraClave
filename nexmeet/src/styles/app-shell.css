@@ -562,3 +562,21 @@
 
 .ac-mobile-only { display: none; }
 @media (max-width: 900px) { .ac-mobile-only { display: inline-grid; } }
+
+/* Platform console: tables, stat grid and the signup sparkline. */
+.ac-stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.ac-input-sm { padding: 6px 10px; font-size: var(--ac-text-sm); }
+.ac-table-wrap { overflow-x: auto; }
+.ac-table { width: 100%; border-collapse: collapse; font-size: var(--ac-text-sm); }
+.ac-table th {
+  text-align: left; padding: 9px 12px; font-size: var(--ac-text-xs); text-transform: uppercase;
+  letter-spacing: 0.07em; color: var(--ac-text-muted); border-bottom: 1px solid var(--ac-border); white-space: nowrap;
+}
+.ac-table td { padding: 11px 12px; border-bottom: 1px solid var(--ac-border-subtle, var(--ac-border)); vertical-align: middle; }
+.ac-table tbody tr:last-child td { border-bottom: 0; }
+.ac-table tbody tr:hover { background: var(--ac-surface-hover, rgba(255, 255, 255, 0.03)); }
+.platform-spark { display: flex; align-items: flex-end; gap: 4px; height: 140px; }
+.platform-spark-col { flex: 1 1 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; min-width: 0; }
+.platform-spark-bar { width: 100%; min-height: 2px; border-radius: 3px 3px 0 0; background: linear-gradient(180deg, #7c8dff, #5a63d8); }
+.platform-spark-label { margin-top: 6px; font-size: 9px; color: var(--ac-text-muted); white-space: nowrap; transform: rotate(-45deg); transform-origin: center; }
+@media (max-width: 700px) { .platform-spark-label { display: none; } }

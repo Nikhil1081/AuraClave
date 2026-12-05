@@ -15,6 +15,7 @@ import {
 } from "../services/auth.service.js";
 import { sendPasswordResetEmail, sendVerificationEmail } from "../services/email.service.js";
 import { recordAudit } from "../services/audit.service.js";
+import { isPlatformAdmin } from "../middleware/platformAdmin.js";
 import { logger } from "../config/logger.js";
 
 export async function register(req: Request, res: Response) {
@@ -95,6 +96,7 @@ export async function me(req: Request, res: Response) {
   const settings = await UserSettings.findOne({ user: user._id }).lean();
   return ok(res, {
     user: user.toPublicJSON(),
+    isPlatformAdmin: isPlatformAdmin(user.email),
     settings: settings
       ? {
           theme: settings.theme,

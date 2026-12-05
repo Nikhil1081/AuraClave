@@ -163,6 +163,22 @@ export const env = {
     }
   },
 
+  platformAdmin: {
+    /**
+     * Platform administrators are named here, not flagged in the database.
+     * A row in Mongo can be edited by anyone who reaches the database; this
+     * list can only be changed by someone who can already deploy. It also
+     * means revoking access is a config change, not a migration.
+     */
+    emails: (optional("PLATFORM_ADMIN_EMAILS") ?? "")
+      .split(",")
+      .map((entry) => entry.trim().toLowerCase())
+      .filter(Boolean),
+    get configured() {
+      return this.emails.length > 0;
+    }
+  },
+
   limits: {
     maxUploadBytes: num("MAX_UPLOAD_BYTES", 10 * 1024 * 1024),
     aiRequestsPerHour: num("AI_REQUESTS_PER_HOUR", 60),

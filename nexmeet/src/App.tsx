@@ -21,6 +21,7 @@ const WatchPage = lazy(() => import("./pages/Watch"));
 
 const HomePage = lazy(() => import("./pages/app/HomePage"));
 const ActivityPage = lazy(() => import("./pages/app/ActivityPage"));
+const PlatformPage = lazy(() => import("./pages/app/PlatformPage"));
 const ChatPage = lazy(() => import("./pages/app/ChatPage"));
 const TeamsPage = lazy(() => import("./pages/app/TeamsPage"));
 const ChannelsPage = lazy(() => import("./pages/app/ChannelsPage"));
@@ -86,6 +87,7 @@ export default function App() {
           <Route path="tasks" element={<TasksPage />} />
           <Route path="files" element={<FilesPage />} />
           <Route path="assistant" element={<AssistantPage />} />
+          <Route path="platform" element={<PlatformPage />} />
           <Route path="search" element={<SearchPage />} />
           <Route path="settings" element={<SettingsPage />} />
         </Route>
