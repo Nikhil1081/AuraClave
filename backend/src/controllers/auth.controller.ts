@@ -71,7 +71,7 @@ export async function login(req: Request, res: Response) {
   // challenge and has to finish at /auth/mfa/complete.
   if (user.mfaEnabledAt) {
     recordAudit({ action: "auth.mfa_challenged", actor: user._id }, req);
-    return ok(res, { mfaRequired: true, challenge: createChallenge(String(user._id)) });
+    return ok(res, { mfaRequired: true, challenge: await createChallenge(String(user._id)) });
   }
 
   user.lastActiveAt = new Date();

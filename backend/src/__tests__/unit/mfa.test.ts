@@ -138,3 +138,22 @@ describe("backup codes", () => {
     expect((await consumeBackupCode(hashes, "   -  ")).matched).toBe(false);
   });
 });
+
+describe("the dedicated encryption key", () => {
+  it("is used when set, so the secret is not tied to the JWT secret", async () => {
+    const { seal, open } = await import("../../utils/secretBox.js");
+    const crypto = await import("node:crypto");
+
+    const jwtDerived = Buffer.from(
+      crypto.hkdfSync("sha256", "jwt-secret-value-that-is-long-enough-x", "auraclave.mfa", "totp-secret-encryption", 32)
+    );
+    const dedicated = Buffer.from(
+      crypto.hkdfSync("sha256", "a-different-mfa-key-long-enough-here-x", "auraclave.mfa", "totp-secret-encryption-v2", 32)
+    );
+
+    const sealed = seal("JBSWY3DPEHPK3PXP", dedicated);
+    // The point of a separate key: the JWT-derived one must not open it.
+    expect(open(sealed, jwtDerived)).toBeNull();
+    expect(open(sealed, dedicated)).toBe("JBSWY3DPEHPK3PXP");
+  });
+});

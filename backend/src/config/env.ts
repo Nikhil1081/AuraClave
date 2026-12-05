@@ -163,6 +163,19 @@ export const env = {
     }
   },
 
+  mfa: {
+    /**
+     * A key of its own, so the TOTP secrets are not tied to the JWT secret.
+     * Rotating JWT_SECRET then does not invalidate everyone's second factor,
+     * and a leak of one does not hand over the other. Falls back to a derived
+     * key so an existing deploy keeps working until this is set.
+     */
+    encryptionKey: optional("MFA_ENCRYPTION_KEY"),
+    get configured() {
+      return Boolean(this.encryptionKey);
+    }
+  },
+
   platformAdmin: {
     /**
      * Platform administrators are named here, not flagged in the database.

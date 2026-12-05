@@ -25,9 +25,12 @@ const WINDOW = 1;
 const BACKUP_CODE_COUNT = 10;
 
 function key(): Buffer {
-  return Buffer.from(
-    crypto.hkdfSync("sha256", env.jwt.accessSecret, "auraclave.mfa", "totp-secret-encryption", 32)
-  );
+  // A dedicated key when one is set, so rotating JWT_SECRET does not lock
+  // everyone out of their own second factor, and a leak of one secret does
+  // not hand over the other. Derived from JWT only as a fallback.
+  const material = env.mfa.encryptionKey ?? env.jwt.accessSecret;
+  const info = env.mfa.encryptionKey ? "totp-secret-encryption-v2" : "totp-secret-encryption";
+  return Buffer.from(crypto.hkdfSync("sha256", material, "auraclave.mfa", info, 32));
 }
 
 function totpFor(secretBase32: string, label: string): TOTP {

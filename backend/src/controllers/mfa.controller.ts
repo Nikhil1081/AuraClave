@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import type { Request, Response } from "express";
+import { MfaSession } from "../models/MfaSession.js";
 import { User } from "../models/User.js";
 import { currentUser } from "../middleware/auth.js";
 import { recordAudit } from "../services/audit.service.js";
@@ -20,23 +21,32 @@ import { ok } from "../utils/respond.js";
  * people out of their own accounts when the scan silently failed.
  */
 
-/** Pending enrolments, held until confirmed. Lost on restart, which is fine:
- *  an unconfirmed enrolment is worth nothing and the user simply starts again. */
-const pending = new Map<string, { sealedSecret: string; at: number }>();
 const PENDING_TTL_MS = 10 * 60 * 1000;
+const CHALLENGE_TTL_MS = 5 * 60 * 1000;
+const MAX_ATTEMPTS = 5;
 
-function prunePending() {
-  const cutoff = Date.now() - PENDING_TTL_MS;
-  for (const [id, entry] of pending) if (entry.at < cutoff) pending.delete(id);
+function hashToken(token: string): string {
+  return crypto.createHash("sha256").update(token).digest("hex");
 }
 
 export async function begin(req: Request, res: Response) {
   const user = currentUser(req);
   if (user.mfaEnabledAt) throw ApiError.badRequest("Two-factor authentication is already on.");
 
-  prunePending();
   const enrolment = beginEnrolment(user.email);
-  pending.set(String(user._id), { sealedSecret: enrolment.sealedSecret, at: Date.now() });
+  // Upsert: starting setup again replaces the previous attempt rather than
+  // leaving a second secret that would also be accepted.
+  await MfaSession.findOneAndUpdate(
+    { user: user._id, kind: "enrolment" },
+    {
+      $set: {
+        sealedSecret: enrolment.sealedSecret,
+        attempts: 0,
+        expiresAt: new Date(Date.now() + PENDING_TTL_MS)
+      }
+    },
+    { upsert: true }
+  );
 
   // The plain secret and URI go to the person enrolling, once. They are not
   // stored unsealed and cannot be fetched again.
@@ -47,9 +57,12 @@ export async function confirm(req: Request, res: Response) {
   const user = currentUser(req);
   const { code } = req.body as { code: string };
 
-  prunePending();
-  const entry = pending.get(String(user._id));
-  if (!entry) throw ApiError.badRequest("That enrolment has expired. Start again.");
+  const entry = await MfaSession.findOne({
+    user: user._id,
+    kind: "enrolment",
+    expiresAt: { $gt: new Date() }
+  }).select("+sealedSecret");
+  if (!entry?.sealedSecret) throw ApiError.badRequest("That enrolment has expired. Start again.");
 
   if (!verifyCode(entry.sealedSecret, user.email, code)) {
     throw ApiError.badRequest("That code is not right. Check your authenticator app and try again.");
@@ -60,7 +73,7 @@ export async function confirm(req: Request, res: Response) {
     { _id: user._id },
     { $set: { mfaSecret: entry.sealedSecret, mfaEnabledAt: new Date(), mfaBackupCodes: hashes } }
   );
-  pending.delete(String(user._id));
+  await MfaSession.deleteOne({ _id: entry._id });
   recordAudit({ action: "auth.mfa_enabled", actor: user._id }, req);
 
   // Shown once. We hold only hashes, so they cannot be re-displayed later.
@@ -107,41 +120,45 @@ export async function regenerateBackupCodes(req: Request, res: Response) {
  * factor, login hands back one of these instead of a session.
  *
  * The challenge carries the user id server-side; the client only ever sees an
- * opaque token, so it cannot nominate whose account it is completing.
+ * opaque token, so it cannot nominate whose account it is completing. Both
+ * live in Mongo with a TTL rather than in process memory, so a deploy does
+ * not invalidate a sign-in that is halfway through.
  */
-const challenges = new Map<string, { userId: string; at: number; attempts: number }>();
-const CHALLENGE_TTL_MS = 5 * 60 * 1000;
-const MAX_ATTEMPTS = 5;
-
-function pruneChallenges() {
-  const cutoff = Date.now() - CHALLENGE_TTL_MS;
-  for (const [token, entry] of challenges) if (entry.at < cutoff) challenges.delete(token);
-}
-
-export function createChallenge(userId: string): string {
-  pruneChallenges();
+export async function createChallenge(userId: string): Promise<string> {
   const token = crypto.randomBytes(32).toString("base64url");
-  challenges.set(token, { userId, at: Date.now(), attempts: 0 });
+  // Only the hash is stored, so a database dump cannot be used to finish
+  // somebody else's sign-in.
+  await MfaSession.create({
+    kind: "challenge",
+    user: userId,
+    tokenHash: hashToken(token),
+    attempts: 0,
+    expiresAt: new Date(Date.now() + CHALLENGE_TTL_MS)
+  });
   return token;
 }
 
 export async function complete(req: Request, res: Response) {
   const { challenge, code } = req.body as { challenge: string; code: string };
 
-  pruneChallenges();
-  const entry = challenges.get(challenge);
+  // Increment and read in one atomic step, so parallel guesses cannot each
+  // see the old count and slip past the limit together.
+  const entry = await MfaSession.findOneAndUpdate(
+    { kind: "challenge", tokenHash: hashToken(challenge), expiresAt: { $gt: new Date() } },
+    { $inc: { attempts: 1 } },
+    { new: true }
+  );
   if (!entry) throw ApiError.badRequest("That sign-in attempt has expired. Start again.");
 
   // Guessing a six-digit code is cheap without this.
-  entry.attempts += 1;
   if (entry.attempts > MAX_ATTEMPTS) {
-    challenges.delete(challenge);
+    await MfaSession.deleteOne({ _id: entry._id });
     throw ApiError.badRequest("Too many attempts. Start again.");
   }
 
-  const user = await User.findById(entry.userId).select("+mfaSecret +mfaBackupCodes");
+  const user = await User.findById(entry.user).select("+mfaSecret +mfaBackupCodes");
   if (!user || !user.mfaSecret) {
-    challenges.delete(challenge);
+    await MfaSession.deleteOne({ _id: entry._id });
     throw ApiError.badRequest("That sign-in attempt is no longer valid.");
   }
 
@@ -159,7 +176,7 @@ export async function complete(req: Request, res: Response) {
 
   if (!accepted) throw ApiError.badRequest("That code is not right.");
 
-  challenges.delete(challenge);
+  await MfaSession.deleteOne({ _id: entry._id });
   user.lastActiveAt = new Date();
   await user.save();
 
