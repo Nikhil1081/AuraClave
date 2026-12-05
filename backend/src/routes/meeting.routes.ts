@@ -15,6 +15,7 @@ import {
   answerQuestionSchema,
   askQuestionSchema,
   createPollSchema,
+  registerRecordingSchema,
   streamingSchema,
   updateMeetingSchema,
   voteSchema,
@@ -131,6 +132,33 @@ router.post(
   writeLimiter,
   validate({ params: questionParams, body: answerQuestionSchema }),
   asyncHandler(engagement.answerQuestion)
+);
+
+/* Recordings. Any participant may record and save one, matching the recorder
+   in the browser; deleting is limited to the host or whoever made it. */
+const recordingParams = idParam("meetingId").extend({ recordingId: idParam("recordingId").shape.recordingId });
+
+router.get(
+  "/:meetingId/recordings",
+  validate({ params: idParam("meetingId") }),
+  asyncHandler(controller.listRecordings)
+);
+router.post(
+  "/:meetingId/recordings/signature",
+  writeLimiter,
+  validate({ params: idParam("meetingId") }),
+  asyncHandler(controller.recordingUploadSignature)
+);
+router.post(
+  "/:meetingId/recordings",
+  writeLimiter,
+  validate({ params: idParam("meetingId"), body: registerRecordingSchema }),
+  asyncHandler(controller.registerRecording)
+);
+router.delete(
+  "/:meetingId/recordings/:recordingId",
+  validate({ params: recordingParams }),
+  asyncHandler(controller.deleteRecording)
 );
 
 export default router;

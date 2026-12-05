@@ -24,3 +24,4 @@ export { GoogleAccount, type IGoogleAccount } from "./GoogleAccount.js";
 export { AuthHandoff, type IAuthHandoff } from "./AuthHandoff.js";
 export { MeetingPoll, type IMeetingPoll } from "./MeetingPoll.js";
 export { MeetingQuestion, type IMeetingQuestion } from "./MeetingQuestion.js";
+export { MeetingRecording, type IMeetingRecording } from "./MeetingRecording.js";

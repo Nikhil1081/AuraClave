@@ -36,6 +36,8 @@ import {
 } from "../services/meeting.service.js";
 import { notifyMany } from "../services/notification.service.js";
 import { recordAudit } from "../services/audit.service.js";
+import { MeetingRecording, type IMeetingRecording } from "../models/MeetingRecording.js";
+import { destroy, isStorageConfigured, signedUploadParams } from "../services/cloudinary.service.js";
 import * as calendarSync from "../services/calendarSync.service.js";
 import { realtime } from "../sockets/registry.js";
 import { SOCKET_EVENTS } from "../sockets/rooms.js";
@@ -855,4 +857,124 @@ export async function watchToken(req: Request, res: Response) {
     url: env.livekit.url,
     meeting: { id: String(meeting._id), title: meeting.title, roomName: meeting.roomName }
   });
+}
+
+/* ------------------------------------------------------- recordings -- */
+
+/**
+ * Credentials for uploading a recording straight to Cloudinary.
+ *
+ * The browser uploads the file itself. A meeting recording runs to hundreds
+ * of megabytes, and routing that through this service would hold it in memory
+ * on an instance with very little to spare, for no benefit — the signature
+ * below is what authorises the upload, and the API secret never leaves here.
+ *
+ * Anyone who can be in the meeting may record it, which matches the recorder
+ * in the browser being open to every participant.
+ */
+export async function recordingUploadSignature(req: Request, res: Response) {
+  const user = currentUser(req);
+  const { meeting } = await canAccessMeeting(String(req.params.meetingId), user._id);
+
+  if (!isStorageConfigured()) {
+    throw ApiError.unavailable(
+      "File storage is not configured on this server. Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET to store recordings."
+    );
+  }
+
+  return ok(res, signedUploadParams(`auraclave/recordings/${String(meeting._id)}`));
+}
+
+/** Registers a finished upload so everyone with meeting access can watch it. */
+export async function registerRecording(req: Request, res: Response) {
+  const user = currentUser(req);
+  const { meeting } = await canAccessMeeting(String(req.params.meetingId), user._id);
+  const { publicId, url, bytes, durationSeconds, format } = req.body as {
+    publicId: string;
+    url: string;
+    bytes: number;
+    durationSeconds?: number;
+    format?: string;
+  };
+
+  // The upload was signed for this meeting's folder, so a public id outside
+  // it did not come from a signature this server issued.
+  const expectedFolder = `auraclave/recordings/${String(meeting._id)}/`;
+  if (!publicId.startsWith(expectedFolder)) {
+    throw ApiError.badRequest("That upload does not belong to this meeting.");
+  }
+  if (!/^https:\/\/res\.cloudinary\.com\//.test(url)) {
+    throw ApiError.badRequest("That is not a Cloudinary URL.");
+  }
+
+  const recording = await MeetingRecording.create({
+    meeting: meeting._id,
+    workspace: meeting.workspace,
+    recordedBy: user._id,
+    publicId,
+    url,
+    bytes,
+    durationSeconds,
+    format
+  });
+
+  realtime.toMeeting(String(meeting._id), SOCKET_EVENTS.MEETING_UPDATED, {
+    meetingId: String(meeting._id),
+    recordingAdded: true
+  });
+
+  recordAudit(
+    { action: "meeting.recording_saved", workspace: meeting.workspace, actor: user._id, targetKind: "Meeting", targetId: meeting._id },
+    req
+  );
+
+  return created(res, serializeRecording(recording, user._id));
+}
+
+function serializeRecording(recording: IMeetingRecording, viewerId: Types.ObjectId) {
+  return {
+    id: String(recording._id),
+    url: recording.url,
+    bytes: recording.bytes,
+    durationSeconds: recording.durationSeconds ?? null,
+    format: recording.format ?? null,
+    recordedByMe: String(recording.recordedBy) === String(viewerId),
+    createdAt: recording.createdAt
+  };
+}
+
+/** Every recording of a meeting, for anyone allowed in that meeting. */
+export async function listRecordings(req: Request, res: Response) {
+  const user = currentUser(req);
+  const { meeting } = await canAccessMeeting(String(req.params.meetingId), user._id);
+
+  const rows = await MeetingRecording.find({ meeting: meeting._id }).sort({ createdAt: -1 });
+  return ok(res, rows.map((row) => serializeRecording(row, user._id)));
+}
+
+/** Deletes the asset as well as the row, so storage is not quietly consumed. */
+export async function deleteRecording(req: Request, res: Response) {
+  const user = currentUser(req);
+  const { meeting, canModerate } = await canAccessMeeting(String(req.params.meetingId), user._id);
+
+  const recording = await MeetingRecording.findOne({ _id: req.params.recordingId, meeting: meeting._id });
+  if (!recording) throw ApiError.notFound("That recording no longer exists.");
+
+  // The person who made it, or a host. A classmate cannot delete the lecture.
+  if (!canModerate && String(recording.recordedBy) !== String(user._id)) {
+    throw ApiError.forbidden("Only the host or whoever recorded it can delete a recording.");
+  }
+
+  await destroy(recording.publicId, "video").catch(() => {
+    // Losing the asset is worse than losing the row, so the row only goes
+    // once Cloudinary has been asked; a failure here is logged by the service
+    // and the row is still removed to avoid a dead entry in the list.
+  });
+  await MeetingRecording.deleteOne({ _id: recording._id });
+
+  recordAudit(
+    { action: "meeting.recording_deleted", workspace: meeting.workspace, actor: user._id, targetKind: "Meeting", targetId: meeting._id },
+    req
+  );
+  return ok(res, { deleted: true });
 }

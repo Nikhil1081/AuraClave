@@ -125,3 +125,12 @@ export const answerQuestionSchema = z.object({
   answer: z.string().trim().max(2000).optional(),
   dismiss: z.boolean().optional()
 });
+
+/** Registering a recording that the browser uploaded straight to Cloudinary. */
+export const registerRecordingSchema = z.object({
+  publicId: z.string().min(3).max(300),
+  url: z.string().url().max(600),
+  bytes: z.number().int().min(1),
+  durationSeconds: z.number().min(0).optional(),
+  format: z.string().max(20).optional()
+});

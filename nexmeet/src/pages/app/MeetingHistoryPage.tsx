@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Bot, Check, FileText, FolderOpen, History, Sparkles, TriangleAlert, Users, X } from "lucide-react";
+import { Bot, Check, FileText, FolderOpen, History, Sparkles, TriangleAlert, Users, Video, X } from "lucide-react";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import {
   aiApi,
   ApiError,
   googleApi,
   meetingApi,
+  recordingApi,
+  type MeetingRecording,
   type Meeting,
   type MeetingSummary,
   type TaskProposal
@@ -15,8 +17,10 @@ import {
   Alert,
   EmptyState,
   LoadingBlock,
+  RelativeTime,
   Spinner,
   StatusBadge,
+  formatBytes,
   formatDateTime,
   formatDuration
 } from "../../components/ui/index.js";
@@ -41,6 +45,7 @@ export default function MeetingHistoryPage() {
   const [busy, setBusy] = useState<"summary" | "actions" | "drive" | null>(null);
   const [driveLink, setDriveLink] = useState("");
   const [googleReady, setGoogleReady] = useState(false);
+  const [recordings, setRecordings] = useState<MeetingRecording[]>([]);
 
   // Whether to offer "Save to Drive" at all. Showing a button that always
   // errors because the scope was never granted is worse than not showing it.
@@ -77,18 +82,20 @@ export default function MeetingHistoryPage() {
     setError("");
     setNotice("");
     try {
-      const [meeting, summaryList, proposalList, transcriptResult, attendanceResult] = await Promise.all([
+      const [meeting, summaryList, proposalList, transcriptResult, attendanceResult, recordingList] = await Promise.all([
         meetingApi.get(meetingId),
         aiApi.summaries(meetingId).catch(() => []),
         aiApi.actionItems(meetingId).catch(() => []),
         aiApi.transcript(meetingId).catch(() => null),
-        meetingApi.attendance(meetingId).catch(() => null)
+        meetingApi.attendance(meetingId).catch(() => null),
+        recordingApi.list(meetingId).catch(() => [])
       ]);
       setSelected(meeting);
       setSummaries(summaryList);
       setProposals(proposalList);
       setTranscript(transcriptResult);
       setAttendance(attendanceResult);
+      setRecordings(recordingList);
     } catch (openError) {
       setError(openError instanceof Error ? openError.message : "Could not open that meeting.");
     } finally {
@@ -100,6 +107,17 @@ export default function MeetingHistoryPage() {
     const meetingId = searchParams.get("meeting");
     if (meetingId) void openMeeting(meetingId);
   }, [searchParams, openMeeting]);
+
+  async function removeRecording(recordingId: string) {
+    if (!selected) return;
+    setError("");
+    try {
+      await recordingApi.remove(selected.id, recordingId);
+      setRecordings((existing) => existing.filter((item) => item.id !== recordingId));
+    } catch (removeError) {
+      setError(removeError instanceof Error ? removeError.message : "Could not delete that recording.");
+    }
+  }
 
   async function saveToDrive() {
     if (!selected) return;
@@ -410,6 +428,61 @@ export default function MeetingHistoryPage() {
                     <SummaryList title="Suggestions" items={summaries[0].suggestions} />
                     <SummaryList title="Follow-ups" items={summaries[0].followUps} />
                     {summaries[0].edited && <span className="ac-small ac-dim">Edited by a person after generation.</span>}
+                  </div>
+                </div>
+              )}
+
+              {recordings.length > 0 && (
+                <div className="ac-panel">
+                  <div className="ac-panel-head">
+                    <h2 className="ac-h3">
+                      <Video size={15} style={{ verticalAlign: "-2px", marginRight: 6 }} />
+                      Recordings
+                    </h2>
+                  </div>
+                  <div className="ac-panel-body ac-col">
+                    {recordings.map((recording) => (
+                      <div key={recording.id} className="ac-col" style={{ gap: 8 }}>
+                        {/* preload="metadata" so a page with several recordings
+                            does not start pulling hundreds of megabytes the
+                            moment it opens. */}
+                        <video
+                          controls
+                          preload="metadata"
+                          src={recording.url}
+                          style={{ width: "100%", borderRadius: 10, background: "#0b0f17" }}
+                        />
+                        <div className="ac-row-between">
+                          <span className="ac-small ac-dim">
+                            <RelativeTime value={recording.createdAt} />
+                            {recording.durationSeconds
+                              ? ` · ${Math.round(recording.durationSeconds / 60)} min`
+                              : ""}
+                            {` · ${formatBytes(recording.bytes)}`}
+                          </span>
+                          <div className="ac-row">
+                            <a
+                              className="ac-btn ac-btn-ghost ac-btn-sm"
+                              href={recording.url}
+                              download
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              Download
+                            </a>
+                            {recording.recordedByMe && (
+                              <button
+                                type="button"
+                                className="ac-btn ac-btn-ghost ac-btn-sm"
+                                onClick={() => void removeRecording(recording.id)}
+                              >
+                                Delete
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 </div>
               )}

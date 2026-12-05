@@ -159,3 +159,36 @@ describe("workspace invitation contract", () => {
     expect(response.status).not.toBe(200);
   });
 });
+
+/**
+ * Meeting recordings. The file goes browser-to-Cloudinary, so the server's
+ * job is the signature and the register call — and the register call is the
+ * one worth guarding, since it is the only place a client supplies a URL.
+ */
+describe("meeting recording contract", () => {
+  const meetingId = "507f1f77bcf86cd799439011";
+
+  it("exposes list, signature and register endpoints", async () => {
+    const responses = await Promise.all([
+      request(app).get(`/api/v1/meetings/${meetingId}/recordings`),
+      request(app).post(`/api/v1/meetings/${meetingId}/recordings/signature`),
+      request(app).post(`/api/v1/meetings/${meetingId}/recordings`).send({})
+    ]);
+    for (const response of responses) expect(response.status).not.toBe(404);
+  });
+
+  it("requires a session for all of them", async () => {
+    const responses = await Promise.all([
+      request(app).get(`/api/v1/meetings/${meetingId}/recordings`),
+      request(app).post(`/api/v1/meetings/${meetingId}/recordings/signature`),
+      request(app).post(`/api/v1/meetings/${meetingId}/recordings`).send({}),
+      request(app).delete(`/api/v1/meetings/${meetingId}/recordings/${meetingId}`)
+    ]);
+    for (const response of responses) expect(response.status).toBe(401);
+  });
+
+  it("never returns the Cloudinary secret with a signature", async () => {
+    const response = await request(app).post(`/api/v1/meetings/${meetingId}/recordings/signature`);
+    expect(JSON.stringify(response.body)).not.toMatch(/api_secret|apiSecret/i);
+  });
+});

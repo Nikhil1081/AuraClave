@@ -2735,13 +2735,34 @@
   font-size: 12px;
 }
 
-.meeting-inline-error button {
+.meeting-inline-error button,
+.meeting-inline-notice button {
   display: grid;
   place-items: center;
   padding: 2px;
   border: 0;
   background: transparent;
   color: inherit;
+}
+
+/* Same placement as the error banner, in a tone that is not alarming:
+   saving a recording is good news and an upload percentage is not a fault. */
+.meeting-inline-notice {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(520px, calc(100% - 28px));
+  padding: 10px 12px;
+  transform: translateX(-50%);
+  border: 1px solid rgba(110, 231, 183, 0.4);
+  border-radius: 9px;
+  background: rgba(16, 48, 38, 0.94);
+  color: #a7f3d0;
+  font-size: 12px;
 }
 
 .auraweave-grid.layout-focus {

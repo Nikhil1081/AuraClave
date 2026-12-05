@@ -788,3 +788,83 @@ export const engagementApi = {
     });
   }
 };
+
+export type MeetingRecording = {
+  id: string;
+  url: string;
+  bytes: number;
+  durationSeconds: number | null;
+  format: string | null;
+  recordedByMe: boolean;
+  createdAt: string;
+};
+
+export const recordingApi = {
+  list(meetingId: string) {
+    return requestData<MeetingRecording[]>(`/meetings/${meetingId}/recordings`);
+  },
+
+  /**
+   * Uploads straight to Cloudinary, then registers the result.
+   *
+   * A recording runs to hundreds of megabytes, so it never passes through the
+   * AuraClave server: the signature below is all the server issues, and the
+   * file goes browser to Cloudinary.
+   */
+  async upload(meetingId: string, blob: Blob, onProgress?: (fraction: number) => void) {
+    const signed = await requestData<{
+      cloudName: string;
+      apiKey: string;
+      timestamp: number;
+      folder: string;
+      signature: string;
+    }>(`/meetings/${meetingId}/recordings/signature`, { method: "POST" });
+
+    const form = new FormData();
+    form.append("file", blob);
+    form.append("api_key", signed.apiKey);
+    form.append("timestamp", String(signed.timestamp));
+    form.append("folder", signed.folder);
+    form.append("signature", signed.signature);
+
+    const uploaded = await new Promise<{ public_id: string; secure_url: string; bytes: number; duration?: number; format?: string }>(
+      (resolve, reject) => {
+        // XMLHttpRequest rather than fetch: it reports upload progress, and a
+        // multi-hundred-megabyte upload with no progress bar looks frozen.
+        const request = new XMLHttpRequest();
+        request.open("POST", `https://api.cloudinary.com/v1_1/${signed.cloudName}/video/upload`);
+        request.upload.onprogress = (event) => {
+          if (event.lengthComputable && onProgress) onProgress(event.loaded / event.total);
+        };
+        request.onload = () => {
+          if (request.status >= 200 && request.status < 300) {
+            try {
+              resolve(JSON.parse(request.responseText));
+            } catch {
+              reject(new Error("Cloudinary returned something unreadable."));
+            }
+          } else {
+            reject(new Error(`The upload was rejected (${request.status}).`));
+          }
+        };
+        request.onerror = () => reject(new Error("The upload failed. Check your connection and try again."));
+        request.send(form);
+      }
+    );
+
+    return requestData<MeetingRecording>(`/meetings/${meetingId}/recordings`, {
+      method: "POST",
+      body: {
+        publicId: uploaded.public_id,
+        url: uploaded.secure_url,
+        bytes: uploaded.bytes,
+        durationSeconds: uploaded.duration,
+        format: uploaded.format
+      }
+    });
+  },
+
+  remove(meetingId: string, recordingId: string) {
+    return requestData(`/meetings/${meetingId}/recordings/${recordingId}`, { method: "DELETE" });
+  }
+};

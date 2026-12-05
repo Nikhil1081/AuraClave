@@ -319,6 +319,14 @@ of a workspace meeting even though `openToAll` defaults to true.
   continues. Moving this server-side needs LiveKit Egress, which is billed, so
   it is deliberately not wired up. **Nobody else in the meeting is told a
   recording is running** — still worth closing before real use.
+
+  A finished recording is downloaded to the device *and* uploaded to
+  Cloudinary, where everyone with access to the meeting can watch it from
+  Meeting history. The upload goes browser-to-Cloudinary against a signed
+  request, so a file of several hundred megabytes never passes through the
+  API. The download happens either way, so a failed upload or an
+  unconfigured server never costs someone the recording they just made.
+  Worth watching: video on Cloudinary's free tier consumes credits quickly.
 - **Background blur and virtual backgrounds.** Not implemented. Needs
   `@livekit/track-processors` and a visible performance budget.
 - **Breakout rooms.** Not implemented. Needs multi-room token orchestration.
@@ -352,7 +360,7 @@ of a workspace meeting even though `openToAll` defaults to true.
 
 ### Test coverage
 
-196 specs. 130 run with no database and pass. 66 integration specs covering the
+199 specs. 133 run with no database and pass. 66 integration specs covering the
 acceptance-criteria flows are written and gated on `MONGODB_TEST_URI`, and are
 **unverified** — the environment this was built in blocks MongoDB's binary
 downloads, so no mongod could be started. Run them before trusting the

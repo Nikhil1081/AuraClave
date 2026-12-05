@@ -47,6 +47,7 @@ import { aiApi, meetingApi } from "../api/index.js";
 import { Field, Modal } from "./ui/index.js";
 import MeetingEngagementPanel from "./MeetingEngagementPanel.js";
 import { MeetingRecorder, type RecorderParticipant } from "../lib/meetingRecorder.js";
+import { recordingApi } from "../api/index.js";
 import { useSocketEvent } from "../hooks/useSocketEvent.js";
 import { SOCKET_EVENTS } from "../lib/socket.js";
 
@@ -334,6 +335,9 @@ export default function AuraWeaveConference({
   const [isRecording, setIsRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [recordingError, setRecordingError] = useState("");
+  const [recordingNotice, setRecordingNotice] = useState("");
+  /** 0..1 while a finished recording uploads, null when idle. */
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const recorderRef = useRef<MeetingRecorder | null>(null);
   const recordIntervalRef = useRef<number | null>(null);
 
@@ -375,6 +379,9 @@ export default function AuraWeaveConference({
       recorderRef.current = null;
       if (!blob) return;
 
+      // Always hand over the file. The upload may fail, the server may have no
+      // storage configured, and either way the person must not lose the
+      // recording they just made.
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.style.display = "none";
@@ -386,6 +393,23 @@ export default function AuraWeaveConference({
         document.body.removeChild(anchor);
         URL.revokeObjectURL(url);
       }, 200);
+
+      // Then put it where everyone who was meant to be in the meeting can
+      // reach it — which is the point for anyone who missed the session.
+      if (!meetingId) return;
+      setUploadProgress(0);
+      try {
+        await recordingApi.upload(meetingId, blob, setUploadProgress);
+        setUploadProgress(null);
+        setRecordingNotice("Recording saved. Everyone in this meeting can watch it from Meeting history.");
+      } catch (error) {
+        setUploadProgress(null);
+        setRecordingError(
+          error instanceof Error
+            ? `${error.message} The file has been downloaded to this device.`
+            : "The recording could not be saved to the meeting, but it has been downloaded to this device."
+        );
+      }
       return;
     }
 
@@ -800,6 +824,19 @@ export default function AuraWeaveConference({
             <div className="meeting-inline-error" role="alert">
               {recordingError}
               <button type="button" onClick={() => setRecordingError("")} aria-label="Dismiss error">
+                <X size={14} />
+              </button>
+            </div>
+          )}
+          {uploadProgress !== null && (
+            <div className="meeting-inline-notice" role="status">
+              Saving the recording for everyone… {Math.round(uploadProgress * 100)}%
+            </div>
+          )}
+          {recordingNotice && (
+            <div className="meeting-inline-notice" role="status">
+              {recordingNotice}
+              <button type="button" onClick={() => setRecordingNotice("")} aria-label="Dismiss">
                 <X size={14} />
               </button>
             </div>
