@@ -310,13 +310,15 @@ of a workspace meeting even though `openToAll` defaults to true.
 
 - **Microsoft / Outlook calendar sync.** Not implemented. Google is (see
   below); Microsoft would need its own app registration and consent.
-- **Server-side recording.** Recording is client-side: the host's browser
-  captures with `MediaRecorder` and downloads a WebM file, which costs nothing
-  to run. It is open to any participant, not just the host. Two honest limits:
-  it captures one video track rather than a composite of everyone, and it stops
-  if the tab is closed. A composited server-side recording needs LiveKit
-  Egress, which is billed, so it is deliberately not wired up. **Nobody else in
-  the meeting is told a recording is running** — worth closing before real use.
+- **Server-side recording.** Recording is client-side: the recorder in
+  `lib/meetingRecorder.ts` composites every participant into a canvas grid,
+  mixes all their audio, and downloads a WebM. It costs nothing to run and is
+  open to any participant, not just the host. Remaining limits, all inherent to
+  recording in a browser: it stops if the tab is closed, and a backgrounded tab
+  is frame-throttled by the browser so the picture slows while the audio
+  continues. Moving this server-side needs LiveKit Egress, which is billed, so
+  it is deliberately not wired up. **Nobody else in the meeting is told a
+  recording is running** — still worth closing before real use.
 - **Background blur and virtual backgrounds.** Not implemented. Needs
   `@livekit/track-processors` and a visible performance budget.
 - **Breakout rooms.** Not implemented. Needs multi-room token orchestration.

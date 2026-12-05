@@ -46,6 +46,7 @@ import { useLanguage } from "../contexts/LanguageContext";
 import { aiApi, meetingApi } from "../api/index.js";
 import { Field, Modal } from "./ui/index.js";
 import MeetingEngagementPanel from "./MeetingEngagementPanel.js";
+import { MeetingRecorder, type RecorderParticipant } from "../lib/meetingRecorder.js";
 import { useSocketEvent } from "../hooks/useSocketEvent.js";
 import { SOCKET_EVENTS } from "../lib/socket.js";
 
@@ -332,91 +333,88 @@ export default function AuraWeaveConference({
   // Zero-Prompt Recording
   const [isRecording, setIsRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const recordedChunksRef = useRef<Blob[]>([]);
-  const recordIntervalRef = useRef<any>(null);
+  const [recordingError, setRecordingError] = useState("");
+  const recorderRef = useRef<MeetingRecorder | null>(null);
+  const recordIntervalRef = useRef<number | null>(null);
 
-  const toggleRecording = async () => {
-    if (isRecording) {
-      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
-        mediaRecorderRef.current.stop();
-      }
-      clearInterval(recordIntervalRef.current);
-      setIsRecording(false);
-      setRecordingSeconds(0);
-    } else {
-      try {
-        const AudioCtxClass = window.AudioContext || (window as any).webkitAudioContext;
-        const audioCtx = new AudioCtxClass();
-        const dest = audioCtx.createMediaStreamDestination();
+  /**
+   * Everyone currently in the room, read fresh on every frame by the recorder.
+   *
+   * A ref rather than a captured value: the recorder's draw loop is started
+   * once, and a captured array would freeze the line-up at the moment
+   * recording began — which is exactly why the old recording never showed
+   * anyone who joined partway through.
+   */
+  const participantsRef = useRef<RecorderParticipant[]>([]);
+  participantsRef.current = [
+    { id: "self", name: `${user?.fullName || user?.email || "You"} (you)`, stream: localStream, isVideoMuted },
+    ...peers.map((peer) => ({
+      id: peer.peerId,
+      name: peer.name,
+      stream: peer.stream,
+      isVideoMuted: peer.isVideoMuted
+    }))
+  ];
 
-        if (localStream && localStream.getAudioTracks().length > 0) {
-          const micSource = audioCtx.createMediaStreamSource(localStream);
-          micSource.connect(dest);
-        }
-
-        peers.forEach((p) => {
-          if (p.stream && p.stream.getAudioTracks().length > 0) {
-            try {
-              const peerSource = audioCtx.createMediaStreamSource(p.stream);
-              peerSource.connect(dest);
-            } catch {}
-          }
-        });
-
-        let videoTrack: MediaStreamTrack | null = null;
-        if (localStream && localStream.getVideoTracks().length > 0) {
-          videoTrack = localStream.getVideoTracks()[0];
-        } else if (peers.length > 0 && peers[0].stream?.getVideoTracks().length) {
-          videoTrack = peers[0].stream.getVideoTracks()[0];
-        }
-
-        const combinedStream = videoTrack
-          ? new MediaStream([videoTrack, ...dest.stream.getAudioTracks()])
-          : dest.stream;
-
-        const mimeType = MediaRecorder.isTypeSupported("video/webm;codecs=vp9,opus")
-          ? "video/webm;codecs=vp9,opus"
-          : "video/webm";
-
-        const recorder = new MediaRecorder(combinedStream, { mimeType });
-        recordedChunksRef.current = [];
-
-        recorder.ondataavailable = (e) => {
-          if (e.data && e.data.size > 0) {
-            recordedChunksRef.current.push(e.data);
-          }
-        };
-
-        recorder.onstop = () => {
-          const blob = new Blob(recordedChunksRef.current, { type: mimeType });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement("a");
-          a.style.display = "none";
-          a.href = url;
-          a.download = `AuraClave-${roomName}-${new Date().toISOString().slice(0, 10)}.webm`;
-          document.body.appendChild(a);
-          a.click();
-          setTimeout(() => {
-            document.body.removeChild(a);
-            window.URL.revokeObjectURL(url);
-          }, 200);
-        };
-
-        recorder.start(1000);
-        mediaRecorderRef.current = recorder;
-        setIsRecording(true);
-        setRecordingSeconds(0);
-
-        recordIntervalRef.current = setInterval(() => {
-          setRecordingSeconds((prev) => prev + 1);
-        }, 1000);
-      } catch (err) {
-        console.error("Recording error:", err);
-        alert("Recording error: " + (err as Error).message);
-      }
+  const stopRecordingTimer = () => {
+    if (recordIntervalRef.current !== null) {
+      window.clearInterval(recordIntervalRef.current);
+      recordIntervalRef.current = null;
     }
   };
+
+  const toggleRecording = async () => {
+    setRecordingError("");
+
+    if (isRecording) {
+      stopRecordingTimer();
+      setIsRecording(false);
+      setRecordingSeconds(0);
+
+      const blob = await recorderRef.current?.stop();
+      recorderRef.current = null;
+      if (!blob) return;
+
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.style.display = "none";
+      anchor.href = url;
+      anchor.download = `AuraClave-${roomName}-${new Date().toISOString().slice(0, 10)}.webm`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      window.setTimeout(() => {
+        document.body.removeChild(anchor);
+        URL.revokeObjectURL(url);
+      }, 200);
+      return;
+    }
+
+    try {
+      const recorder = new MeetingRecorder();
+      recorder.start(() => participantsRef.current);
+      recorderRef.current = recorder;
+      setIsRecording(true);
+      setRecordingSeconds(0);
+      recordIntervalRef.current = window.setInterval(() => {
+        setRecordingSeconds((previous) => previous + 1);
+      }, 1000);
+    } catch (error) {
+      // Not an alert: a modal dialog blocks the page and, in a meeting, the
+      // media along with it.
+      setRecordingError(error instanceof Error ? error.message : "Recording could not start.");
+      recorderRef.current = null;
+    }
+  };
+
+  // Leaving mid-recording must not leave the canvas loop and audio graph
+  // running on a page nobody is looking at.
+  useEffect(() => {
+    return () => {
+      stopRecordingTimer();
+      recorderRef.current?.teardown();
+      recorderRef.current = null;
+    };
+  }, []);
 
   // AI Notes Generation
   const [showAiModal, setShowAiModal] = useState(false);
@@ -794,6 +792,14 @@ export default function AuraWeaveConference({
             <div className="meeting-inline-error" role="alert">
               {moderationError}
               <button type="button" onClick={() => setModerationError("")} aria-label="Dismiss error">
+                <X size={14} />
+              </button>
+            </div>
+          )}
+          {recordingError && (
+            <div className="meeting-inline-error" role="alert">
+              {recordingError}
+              <button type="button" onClick={() => setRecordingError("")} aria-label="Dismiss error">
                 <X size={14} />
               </button>
             </div>
