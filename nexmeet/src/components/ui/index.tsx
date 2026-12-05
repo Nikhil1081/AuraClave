@@ -122,13 +122,32 @@ export function Modal({
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
 
+  /**
+   * Held in a ref so the effect below does not depend on it.
+   *
+   * Callers pass an inline arrow, so `onClose` is a new function on every
+   * render. With it in the dependency list, typing a single character in any
+   * field inside a modal re-ran this effect: the cleanup restored focus to
+   * whatever was focused before the modal opened, and the re-run moved focus
+   * to the panel. The field lost focus after one keystroke and the modal felt
+   * frozen. The effect must run when the modal opens and closes, and at no
+   * other time.
+   */
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
     if (!open) return;
     const previous = document.activeElement as HTMLElement | null;
-    panelRef.current?.focus();
+
+    // Only take focus if nothing inside has claimed it already, so an
+    // autoFocus field in the modal keeps the focus it just asked for.
+    if (!panelRef.current?.contains(document.activeElement)) {
+      panelRef.current?.focus();
+    }
 
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") onCloseRef.current();
     }
     document.addEventListener("keydown", onKeyDown);
     const overflow = document.body.style.overflow;
@@ -139,7 +158,7 @@ export function Modal({
       document.body.style.overflow = overflow;
       previous?.focus();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
