@@ -41,9 +41,19 @@ export const authApi = {
     return result;
   },
 
+  /**
+   * Resolves to a session, or to a challenge when the account has a second
+   * factor. The caller must handle both; there is no session to adopt yet in
+   * the second case.
+   */
   async login(input: { email: string; password: string }) {
-    const session = await requestData<Session>("/auth/login", { method: "POST", body: input, anonymous: true });
-    return adoptSession(session);
+    const result = await requestData<Session | MfaChallenge>("/auth/login", {
+      method: "POST",
+      body: input,
+      anonymous: true
+    });
+    if ("mfaRequired" in result) return result;
+    return adoptSession(result);
   },
 
   async logout() {
@@ -927,5 +937,40 @@ export const platformApi = {
   },
   activity() {
     return requestData<PlatformActivityRow[]>("/platform/activity", { query: { limit: 50 } });
+  }
+};
+
+
+export interface MfaChallenge {
+  mfaRequired: true;
+  challenge: string;
+}
+
+export const mfaApi = {
+  begin() {
+    return requestData<{ secret: string; uri: string }>("/auth/mfa/begin", { method: "POST" });
+  },
+  confirm(code: string) {
+    return requestData<{ enabled: boolean; backupCodes: string[] }>("/auth/mfa/confirm", {
+      method: "POST",
+      body: { code }
+    });
+  },
+  disable(password: string) {
+    return requestData<{ enabled: boolean }>("/auth/mfa/disable", { method: "POST", body: { password } });
+  },
+  regenerateBackupCodes(password: string) {
+    return requestData<{ backupCodes: string[] }>("/auth/mfa/backup-codes", {
+      method: "POST",
+      body: { password }
+    });
+  },
+  async complete(challenge: string, code: string) {
+    const session = await requestData<Session & { backupCodesRemaining?: number }>("/auth/mfa/complete", {
+      method: "POST",
+      body: { challenge, code },
+      anonymous: true
+    });
+    return adoptSession(session) as Session & { backupCodesRemaining?: number };
   }
 };

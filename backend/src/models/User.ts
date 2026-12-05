@@ -6,6 +6,11 @@ export interface IUser extends Document {
   email: string;
   /** Absent on an account created through Google sign-in that has never set one. */
   passwordHash?: string;
+  /** Sealed TOTP secret. Present only once enrolment has been confirmed. */
+  mfaSecret?: string;
+  mfaEnabledAt?: Date | null;
+  /** bcrypt hashes of single-use recovery codes. */
+  mfaBackupCodes?: string[];
   fullName: string;
   avatarUrl?: string;
   title?: string;
@@ -32,6 +37,7 @@ export interface PublicUser {
   isOnline: boolean;
   lastActiveAt: Date;
   emailVerified: boolean;
+  mfaEnabled: boolean;
 }
 
 const userSchema = new Schema<IUser>(
@@ -50,6 +56,11 @@ const userSchema = new Schema<IUser>(
     // until the person sets one. Password login rejects such an account the
     // same way it rejects a wrong password — see comparePassword below.
     passwordHash: { type: String, select: false },
+    // Never travels with an ordinary user read; both are select:false so a
+    // careless .find() cannot leak a second factor into a response.
+    mfaSecret: { type: String, select: false },
+    mfaEnabledAt: { type: Date, default: null },
+    mfaBackupCodes: { type: [String], select: false, default: undefined },
     fullName: { type: String, required: true, trim: true, maxlength: 120 },
     avatarUrl: { type: String, default: "", maxlength: 2048 },
     title: { type: String, default: "", maxlength: 120 },
@@ -92,7 +103,8 @@ userSchema.methods.toPublicJSON = function (): PublicUser {
     presence: this.presence,
     isOnline: this.isOnline,
     lastActiveAt: this.lastActiveAt,
-    emailVerified: this.emailVerified
+    emailVerified: this.emailVerified,
+    mfaEnabled: Boolean(this.mfaEnabledAt)
   };
 };
 

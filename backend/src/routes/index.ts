@@ -15,10 +15,12 @@ import searchRoutes from "./search.routes.js";
 import googleRoutes from "./google.routes.js";
 import adminRoutes from "./admin.routes.js";
 import platformRoutes from "./platform.routes.js";
+import mfaRoutes from "./mfa.routes.js";
 import dashboardRoutes from "./dashboard.routes.js";
 
 const router = Router();
 
+router.use("/auth/mfa", mfaRoutes);
 router.use("/auth", authRoutes);
 router.use("/users", userRoutes);
 router.use("/meetings", meetingRoutes);

@@ -580,3 +580,14 @@
 .platform-spark-bar { width: 100%; min-height: 2px; border-radius: 3px 3px 0 0; background: linear-gradient(180deg, #7c8dff, #5a63d8); }
 .platform-spark-label { margin-top: 6px; font-size: 9px; color: var(--ac-text-muted); white-space: nowrap; transform: rotate(-45deg); transform-origin: center; }
 @media (max-width: 700px) { .platform-spark-label { display: none; } }
+.auth-link-button {
+  align-self: flex-end; background: none; border: 0; padding: 0; cursor: pointer;
+  font-size: var(--ac-text-sm); color: var(--ac-accent, #7c8dff);
+}
+.auth-link-button:hover { text-decoration: underline; }
+.mfa-qr { display: block; margin: 14px 0; border-radius: 10px; background: #fff; padding: 8px; width: 220px; height: 220px; }
+.mfa-codes { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-top: 12px; }
+.mfa-codes code {
+  padding: 9px 11px; border: 1px solid var(--ac-border); border-radius: 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--ac-text-sm); letter-spacing: 0.04em;
+}

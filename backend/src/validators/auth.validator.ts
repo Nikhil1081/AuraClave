@@ -39,3 +39,18 @@ export const updateProfileSchema = z
     title: shortText(120).optional()
   })
   .refine((value) => Object.keys(value).length > 0, { message: "Nothing to update." });
+
+export const mfaConfirmSchema = z.object({
+  code: z.string().trim().min(6).max(10)
+});
+
+export const mfaPasswordSchema = z.object({
+  password: z.string().min(1)
+});
+
+export const mfaCompleteSchema = z.object({
+  challenge: z.string().min(10).max(200),
+  // Long enough for a backup code with its separator, short enough that a
+  // bcrypt comparison is never handed something unreasonable.
+  code: z.string().trim().min(6).max(20)
+});

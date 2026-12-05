@@ -16,6 +16,7 @@ export interface PublicUser {
   isOnline: boolean;
   lastActiveAt: string;
   emailVerified: boolean;
+  mfaEnabled: boolean;
 }
 
 export interface Session {

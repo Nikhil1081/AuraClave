@@ -3,9 +3,11 @@ import { Bot, KeyRound, Mail, Server, ShieldCheck, UserPlus, Users } from "lucid
 import { useAuth } from "../../contexts/AuthContext";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { useTheme } from "../../contexts/ThemeContext";
+import QRCode from "qrcode";
 import {
   authApi,
   healthApi,
+  mfaApi,
   workspaceApi,
   type WorkspaceMemberSummary
 } from "../../api/index.js";
@@ -16,7 +18,7 @@ import GoogleConnectionPanel from "../../components/forms/GoogleConnectionPanel.
 type Tab = "profile" | "connections" | "notifications" | "ai" | "workspace" | "server";
 
 export default function SettingsPage() {
-  const { user, settings, updateProfile, updateSettings } = useAuth();
+  const { user, settings, updateProfile, updateSettings, refresh } = useAuth();
   const { current } = useWorkspace();
   const { theme, setTheme } = useTheme();
 
@@ -48,6 +50,76 @@ export default function SettingsPage() {
 
   const [health, setHealth] = useState<Awaited<ReturnType<typeof healthApi.check>> | null>(null);
   const [loadingHealth, setLoadingHealth] = useState(false);
+
+  // Two-step verification. The plain secret and the backup codes live in this
+  // component only, and only until the person is done with them: the server
+  // keeps the secret sealed and the codes hashed, so neither can be re-shown.
+  const [enrolment, setEnrolment] = useState<{ secret: string; uri: string } | null>(null);
+  const [qrDataUrl, setQrDataUrl] = useState("");
+  const [mfaCode, setMfaCode] = useState("");
+  const [mfaPassword, setMfaPassword] = useState("");
+  const [backupCodes, setBackupCodes] = useState<string[]>([]);
+  const [mfaBusy, setMfaBusy] = useState(false);
+  const [mfaError, setMfaError] = useState<string | null>(null);
+
+  async function startMfa() {
+    setMfaBusy(true);
+    setMfaError(null);
+    try {
+      const result = await mfaApi.begin();
+      setEnrolment(result);
+      setQrDataUrl(await QRCode.toDataURL(result.uri, { margin: 1, width: 220 }));
+    } catch (err) {
+      setMfaError(err instanceof Error ? err.message : "Could not start setup.");
+    } finally {
+      setMfaBusy(false);
+    }
+  }
+
+  async function confirmMfa() {
+    setMfaBusy(true);
+    setMfaError(null);
+    try {
+      const result = await mfaApi.confirm(mfaCode);
+      setBackupCodes(result.backupCodes);
+      setEnrolment(null);
+      setQrDataUrl("");
+      setMfaCode("");
+      await refresh();
+    } catch (err) {
+      setMfaError(err instanceof Error ? err.message : "That code was not accepted.");
+    } finally {
+      setMfaBusy(false);
+    }
+  }
+
+  async function disableMfa() {
+    setMfaBusy(true);
+    setMfaError(null);
+    try {
+      await mfaApi.disable(mfaPassword);
+      setMfaPassword("");
+      await refresh();
+    } catch (err) {
+      setMfaError(err instanceof Error ? err.message : "Could not turn it off.");
+    } finally {
+      setMfaBusy(false);
+    }
+  }
+
+  async function regenerateCodes() {
+    setMfaBusy(true);
+    setMfaError(null);
+    try {
+      const result = await mfaApi.regenerateBackupCodes(mfaPassword);
+      setBackupCodes(result.backupCodes);
+      setMfaPassword("");
+    } catch (err) {
+      setMfaError(err instanceof Error ? err.message : "Could not make new codes.");
+    } finally {
+      setMfaBusy(false);
+    }
+  }
 
   useEffect(() => {
     setFullName(user?.fullName ?? "");
@@ -257,6 +329,139 @@ export default function SettingsPage() {
                   <option value="system">Match system</option>
                 </select>
               </Field>
+            </div>
+          </section>
+
+          <section className="ac-panel">
+            <div className="ac-panel-head">
+              <h2 className="ac-h3">
+                <ShieldCheck size={15} style={{ verticalAlign: "-2px", marginRight: 6 }} />
+                Two-step verification
+              </h2>
+              {user?.mfaEnabled && <span className="ac-badge">On</span>}
+            </div>
+            <div className="ac-panel-body">
+              {mfaError && <Alert tone="danger">{mfaError}</Alert>}
+
+              {backupCodes.length > 0 ? (
+                <>
+                  <Alert tone="warning">
+                    Save these now. Each one signs you in once if you lose your phone, and they cannot be shown
+                    again — only hashes are stored.
+                  </Alert>
+                  <div className="mfa-codes">
+                    {backupCodes.map((code) => (
+                      <code key={code}>{code}</code>
+                    ))}
+                  </div>
+                  <div className="ac-row" style={{ marginTop: 12 }}>
+                    <button
+                      type="button"
+                      className="ac-btn ac-btn-outline ac-btn-sm"
+                      onClick={() => void navigator.clipboard?.writeText(backupCodes.join("\n"))}
+                    >
+                      Copy all
+                    </button>
+                    <button type="button" className="ac-btn ac-btn-primary ac-btn-sm" onClick={() => setBackupCodes([])}>
+                      I have saved them
+                    </button>
+                  </div>
+                </>
+              ) : enrolment ? (
+                <>
+                  <p className="ac-muted">
+                    Scan this with Google Authenticator, Authy or any TOTP app, then enter the six-digit code it
+                    shows.
+                  </p>
+                  {qrDataUrl && <img className="mfa-qr" src={qrDataUrl} alt="Two-factor QR code" />}
+                  <p className="ac-small ac-dim">
+                    Cannot scan? Enter this key by hand: <code>{enrolment.secret}</code>
+                  </p>
+                  <form
+                    className="ac-row"
+                    style={{ marginTop: 10 }}
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void confirmMfa();
+                    }}
+                  >
+                    <input
+                      className="ac-input"
+                      value={mfaCode}
+                      onChange={(event) => setMfaCode(event.target.value)}
+                      placeholder="123456"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      style={{ maxWidth: 140 }}
+                    />
+                    <button className="ac-btn ac-btn-primary ac-btn-sm" disabled={mfaBusy}>
+                      {mfaBusy ? "Checking…" : "Turn on"}
+                    </button>
+                    <button
+                      type="button"
+                      className="ac-btn ac-btn-outline ac-btn-sm"
+                      onClick={() => {
+                        setEnrolment(null);
+                        setQrDataUrl("");
+                        setMfaCode("");
+                        setMfaError(null);
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </form>
+                </>
+              ) : user?.mfaEnabled ? (
+                <>
+                  <p className="ac-muted">
+                    Your account asks for a code from your authenticator app at sign-in. Turning this off needs your
+                    password.
+                  </p>
+                  <form
+                    className="ac-row"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void disableMfa();
+                    }}
+                  >
+                    <input
+                      className="ac-input"
+                      type="password"
+                      value={mfaPassword}
+                      onChange={(event) => setMfaPassword(event.target.value)}
+                      placeholder="Your password"
+                      autoComplete="current-password"
+                      style={{ maxWidth: 220 }}
+                    />
+                    <button className="ac-btn ac-btn-outline ac-btn-sm" disabled={mfaBusy}>
+                      Turn off
+                    </button>
+                    <button
+                      type="button"
+                      className="ac-btn ac-btn-outline ac-btn-sm"
+                      disabled={mfaBusy}
+                      onClick={() => void regenerateCodes()}
+                    >
+                      New backup codes
+                    </button>
+                  </form>
+                </>
+              ) : (
+                <>
+                  <p className="ac-muted">
+                    A password alone can be guessed, reused or phished. With this on, signing in also needs a code
+                    from your phone.
+                  </p>
+                  <button
+                    type="button"
+                    className="ac-btn ac-btn-primary ac-btn-sm"
+                    disabled={mfaBusy}
+                    onClick={() => void startMfa()}
+                  >
+                    {mfaBusy ? "Preparing…" : "Set up two-step verification"}
+                  </button>
+                </>
+              )}
             </div>
           </section>
         </div>

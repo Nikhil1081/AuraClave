@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import {
   ApiError,
   authApi,
+  mfaApi,
   notificationApi,
   onForcedSignOut,
   tokens,
@@ -17,7 +18,12 @@ interface AuthValue {
   settings: UserSettings | null;
   /** True only while the first session check is in flight. */
   loading: boolean;
-  signIn: (email: string, password: string) => Promise<void>;
+  /** Resolves with mfaRequired when the account has a second factor. */
+  signIn: (
+    email: string,
+    password: string
+  ) => Promise<{ mfaRequired: true; challenge: string } | { mfaRequired: false }>;
+  completeMfa: (challenge: string, code: string) => Promise<{ backupCodesRemaining?: number }>;
   signUp: (input: { email: string; password: string; fullName: string }) => Promise<void>;
   signOut: () => Promise<void>;
   updateProfile: (input: { fullName?: string; avatarUrl?: string; title?: string }) => Promise<void>;
@@ -103,12 +109,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loading,
 
       async signIn(email, password) {
-        const session = await authApi.login({ email, password });
+        const outcome = await authApi.login({ email, password });
+        // A second factor means no session yet. Hand the challenge back and
+        // let the sign-in screen ask for the code.
+        if ("mfaRequired" in outcome) return { mfaRequired: true as const, challenge: outcome.challenge };
+        setUser(outcome.user);
+        connectSocket();
+        const result = await authApi.me();
+        setSettings(result.settings);
+        setIsPlatformAdmin(Boolean(result.isPlatformAdmin));
+        return { mfaRequired: false as const };
+      },
+
+      async completeMfa(challenge, code) {
+        const session = await mfaApi.complete(challenge, code);
         setUser(session.user);
         connectSocket();
         const result = await authApi.me();
         setSettings(result.settings);
         setIsPlatformAdmin(Boolean(result.isPlatformAdmin));
+        return { backupCodesRemaining: session.backupCodesRemaining };
       },
 
       async signUp(input) {

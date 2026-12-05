@@ -16,6 +16,7 @@ import {
 import { sendPasswordResetEmail, sendVerificationEmail } from "../services/email.service.js";
 import { recordAudit } from "../services/audit.service.js";
 import { isPlatformAdmin } from "../middleware/platformAdmin.js";
+import { createChallenge } from "./mfa.controller.js";
 import { logger } from "../config/logger.js";
 
 export async function register(req: Request, res: Response) {
@@ -63,9 +64,18 @@ export async function login(req: Request, res: Response) {
   const valid = await user.comparePassword(password);
   if (!valid) throw ApiError.badRequest("That email or password is not correct.");
 
+  await ensureUserSettings(user._id);
+
+  // A correct password is only the first factor. Where a second one is
+  // enrolled, no session is issued here at all — the caller gets an opaque
+  // challenge and has to finish at /auth/mfa/complete.
+  if (user.mfaEnabledAt) {
+    recordAudit({ action: "auth.mfa_challenged", actor: user._id }, req);
+    return ok(res, { mfaRequired: true, challenge: createChallenge(String(user._id)) });
+  }
+
   user.lastActiveAt = new Date();
   await user.save();
-  await ensureUserSettings(user._id);
 
   const session = await issueSession(user, req);
   recordAudit({ action: "auth.login", actor: user._id }, req);

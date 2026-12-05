@@ -3,11 +3,16 @@ import { Link, useLocation, useNavigate, useSearchParams } from "react-router-do
 import { ArrowLeft, ArrowRight, Eye, EyeOff, LockKeyhole, Mail, UserRound } from "lucide-react";
 import Brand from "../components/Brand";
 import { useAuth } from "../contexts/AuthContext";
-import { googleApi } from "../api/index.js";
+import { authApi, googleApi } from "../api/index.js";
 import GoogleButton from "../components/forms/GoogleButton";
 
 export default function Auth() {
-  const [mode, setMode] = useState<"login" | "signup">("login");
+  const [mode, setMode] = useState<"login" | "signup" | "forgot" | "mfa">("login");
+  /** Opaque, server-issued. Held only until the code is accepted. */
+  const [challenge, setChallenge] = useState("");
+  const [mfaCode, setMfaCode] = useState("");
+  /** Only ever set when the server has no SMTP and hands the link back. */
+  const [resetLink, setResetLink] = useState("");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -17,7 +22,7 @@ export default function Auth() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const { signIn, signUp, refresh: refreshSession } = useAuth();
+  const { signIn, signUp, completeMfa, refresh: refreshSession } = useAuth();
   /** Guards against the handoff code being redeemed twice in StrictMode. */
   const redeeming = useRef(false);
   // Protected stashes where the user was headed, so sign-in returns them there.
@@ -76,11 +81,33 @@ export default function Auth() {
     setBusy(true);
 
     try {
-      if (mode === "signup") {
+      if (mode === "forgot") {
+        const result = await authApi.forgotPassword(email);
+        // The server answers the same way whether or not the address exists,
+        // so this message must not imply that it does.
+        setMessage(result.message || "If that address has an account, a reset link is on its way.");
+        // Without SMTP the API returns the link so the flow is still usable.
+        setResetLink(result.resetLink ?? "");
+      } else if (mode === "signup") {
         await signUp({ email, password, fullName: name });
         navigate(destination, { replace: true });
+      } else if (mode === "mfa") {
+        const result = await completeMfa(challenge, mfaCode);
+        if (typeof result.backupCodesRemaining === "number" && result.backupCodesRemaining <= 3) {
+          // They used a recovery code and are running low. Say so now; after
+          // the redirect there is nowhere natural to mention it.
+          window.sessionStorage.setItem("auraclave.backupCodesLow", String(result.backupCodesRemaining));
+        }
+        navigate(destination, { replace: true });
       } else {
-        await signIn(email, password);
+        const outcome = await signIn(email, password);
+        if (outcome.mfaRequired) {
+          setChallenge(outcome.challenge);
+          setMfaCode("");
+          setMode("mfa");
+          setMessage("");
+          return;
+        }
         navigate(destination, { replace: true });
       }
     } catch (err) {
@@ -117,9 +144,23 @@ export default function Auth() {
         </Link>
         <div className="auth-form-wrap">
           <div className="eyebrow">WELCOME TO AURACLAVE</div>
-          <h2>{mode === "login" ? "Welcome back" : "Create your account"}</h2>
+          <h2>
+            {mode === "login"
+              ? "Welcome back"
+              : mode === "signup"
+                ? "Create your account"
+                : mode === "mfa"
+                  ? "Two-step verification"
+                  : "Reset your password"}
+          </h2>
           <p className="muted">
-            {mode === "login" ? "Sign in to pick up where you left off." : "A better way to bring people together."}
+            {mode === "login"
+              ? "Sign in to pick up where you left off."
+              : mode === "signup"
+                ? "A better way to bring people together."
+                : mode === "mfa"
+                  ? "Enter the six-digit code from your authenticator app, or one of your backup codes."
+                  : "Enter your email address and we will send you a link to set a new password."}
           </p>
           <form onSubmit={submit} className="form-stack">
             {mode === "signup" && (
@@ -136,6 +177,7 @@ export default function Auth() {
                 </div>
               </label>
             )}
+            {mode !== "mfa" && (
             <label>
               Email address
               <div className="input-wrap">
@@ -149,6 +191,28 @@ export default function Auth() {
                 />
               </div>
             </label>
+            )}
+
+            {mode === "mfa" && (
+              <label>
+                Verification code
+                <div className="input-wrap">
+                  <LockKeyhole size={17} />
+                  <input
+                    type="text"
+                    value={mfaCode}
+                    onChange={(e) => setMfaCode(e.target.value)}
+                    placeholder="123456"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    autoFocus
+                    required
+                  />
+                </div>
+              </label>
+            )}
+
+            {mode !== "forgot" && mode !== "mfa" && (
             <label>
               Password
               <div className="input-wrap">
@@ -171,29 +235,93 @@ export default function Auth() {
                 </button>
               </div>
             </label>
+            )}
+
+            {mode === "login" && (
+              <button
+                type="button"
+                className="auth-link-button"
+                onClick={() => {
+                  setMode("forgot");
+                  setMessage("");
+                  setResetLink("");
+                }}
+              >
+                Forgot your password?
+              </button>
+            )}
             {message && <div className="notice">{message}</div>}
+            {resetLink && (
+              <div className="notice">
+                Email is not configured on this server yet, so here is the link directly.{" "}
+                <a href={resetLink}>Set a new password</a>
+              </div>
+            )}
             <button className="button primary full" disabled={busy}>
-              {busy ? "Please wait…" : mode === "login" ? "Sign in" : "Create account"}{" "}
+              {busy
+                ? "Please wait…"
+                : mode === "login"
+                  ? "Sign in"
+                  : mode === "signup"
+                    ? "Create account"
+                    : mode === "mfa"
+                      ? "Verify and sign in"
+                      : "Send reset link"}{" "}
               <ArrowRight size={17} />
             </button>
           </form>
 
-          <GoogleButton
-            label={mode === "login" ? "Sign in with Google" : "Sign up with Google"}
-            disabled={busy}
-            onClick={startGoogle}
-          />
+          {mode !== "forgot" && mode !== "mfa" && (
+            <GoogleButton
+              label={mode === "login" ? "Sign in with Google" : "Sign up with Google"}
+              disabled={busy}
+              onClick={startGoogle}
+            />
+          )}
           <p className="switch-auth">
-            {mode === "login" ? "New to AuraClave?" : "Already have an account?"}{" "}
-            <button
-              type="button"
-              onClick={() => {
-                setMode(mode === "login" ? "signup" : "login");
-                setMessage("");
-              }}
-            >
-              {mode === "login" ? "Create an account" : "Sign in"}
-            </button>
+            {mode === "mfa" ? (
+              <>
+                Lost your device?{" "}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("login");
+                    setChallenge("");
+                    setMfaCode("");
+                    setMessage("");
+                  }}
+                >
+                  Start again
+                </button>
+              </>
+            ) : mode === "forgot" ? (
+              <>
+                Remembered it?{" "}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("login");
+                    setMessage("");
+                    setResetLink("");
+                  }}
+                >
+                  Back to sign in
+                </button>
+              </>
+            ) : (
+              <>
+                {mode === "login" ? "New to AuraClave?" : "Already have an account?"}{" "}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode(mode === "login" ? "signup" : "login");
+                    setMessage("");
+                  }}
+                >
+                  {mode === "login" ? "Create an account" : "Sign in"}
+                </button>
+              </>
+            )}
           </p>
         </div>
         <div className="auth-legal">By continuing, you agree to use AuraClave responsibly.</div>
