@@ -37,7 +37,7 @@ export const SUPPORTED_LANGUAGES: LanguageOption[] = [
 const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
   en: {
     nav_features: "Features",
-    nav_why: "Why AuraClave",
+    nav_about: "About AuraClave",
     nav_signin: "Sign in",
     nav_getstarted: "Get started",
     nav_dashboard: "Open dashboard",
@@ -86,7 +86,7 @@ const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
   },
   hi: {
     nav_features: "विशेषताएं",
-    nav_why: "ऑराक्लेव क्यों",
+    nav_about: "ऑराक्लेव के बारे में",
     nav_signin: "साइन इन करें",
     nav_getstarted: "शुरू करें",
     nav_dashboard: "डैशबोर्ड खोलें",
@@ -135,7 +135,7 @@ const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
   },
   te: {
     nav_features: "లక్షణాలు",
-    nav_why: "ఆరాక్లేవ్ ఎందుకు",
+    nav_about: "ఆరాక్లేవ్ గురించి",
     nav_signin: "సైన్ ఇన్",
     nav_getstarted: "ప్రారంభించండి",
     nav_dashboard: "డాష్‌బోర్డ్ తెరవండి",
@@ -175,7 +175,7 @@ const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
   },
   ta: {
     nav_features: "அம்சங்கள்",
-    nav_why: "ஏன் ஆராகிளேவ்",
+    nav_about: "ஆராகிளேவ் பற்றி",
     nav_signin: "உள்நுழைக",
     nav_getstarted: "தொடங்குங்கள்",
     nav_dashboard: "டாஷ்போர்டைத் திறக்கவும்",
@@ -215,7 +215,7 @@ const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
   },
   kn: {
     nav_features: "ವೈಶಿಷ್ಟ್ಯಗಳು",
-    nav_why: "ಆರಾಕ್ಲೇವ್ ಏಕೆ",
+    nav_about: "ಆರಾಕ್ಲೇವ್ ಕುರಿತು",
     nav_signin: "ಸೈನ್ ಇನ್",
     nav_getstarted: "ಪ್ರಾರಂಭಿಸಿ",
     nav_dashboard: "ಡ್ಯಾಶ್‌ಬೋರ್ಡ್ ತೆರೆಯಿರಿ",
@@ -255,7 +255,7 @@ const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
   },
   ml: {
     nav_features: "സവിശേഷതകൾ",
-    nav_why: "എന്തുകൊണ്ട് ഔറാക്ലേവ്",
+    nav_about: "ഔറാക്ലേവിനെക്കുറിച്ച്",
     nav_signin: "സൈൻ ഇൻ",
     nav_getstarted: "ആരംഭിക്കുക",
     nav_dashboard: "ഡാഷ്‌ബോർഡ് തുറക്കുക",
@@ -295,7 +295,7 @@ const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
   },
   mr: {
     nav_features: "वैशिष्ट्ये",
-    nav_why: "ऑराक्लेव्ह का निवडावे",
+    nav_about: "ऑराक्लेव्ह विषयी",
     nav_signin: "साइन इन करा",
     nav_getstarted: "सुरू करा",
     nav_dashboard: "डॅशबोर्ड उघडा",
@@ -335,7 +335,7 @@ const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
   },
   bn: {
     nav_features: "বৈশিষ্ট্য",
-    nav_why: "কেন অরাক্লেভ",
+    nav_about: "অরাক্লেভ সম্পর্কে",
     nav_signin: "সাইন ইন",
     nav_getstarted: "শুরু করুন",
     nav_dashboard: "ড্যাশবোর্ড খুলুন",
@@ -375,7 +375,7 @@ const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
   },
   gu: {
     nav_features: "વિશેષતાઓ",
-    nav_why: "ઓરાક્લેવ શા માટે",
+    nav_about: "ઓરાક્લેવ વિશે",
     nav_signin: "સાઇન ઇન",
     nav_getstarted: "શરૂ કરો",
     nav_dashboard: "ડેશબોર્ડ ખોલો",
@@ -415,7 +415,7 @@ const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
   },
   pa: {
     nav_features: "ਵਿਸ਼ੇਸ਼ਤਾਵਾਂ",
-    nav_why: "ਔਰਾਕਲੇਵ ਕਿਉਂ",
+    nav_about: "ਔਰਾਕਲੇਵ ਬਾਰੇ",
     nav_signin: "ਸਾਇਨ ਇਨ",
     nav_getstarted: "ਸ਼ੁਰੂ ਕਰੋ",
     nav_dashboard: "ਡੈਸ਼ਬੋਰਡ ਖੋਲ੍ਹੋ",
@@ -455,7 +455,7 @@ const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
   },
   or: {
     nav_features: "ବିଶେଷତା",
-    nav_why: "କାହିଁକି ଅରାକ୍ଲେଭ",
+    nav_about: "ଅରାକ୍ଲେଭ ବିଷୟରେ",
     nav_signin: "ସାଇନ୍ ଇନ୍",
     nav_getstarted: "ଆରମ୍ଭ କରନ୍ତୁ",
     nav_dashboard: "ଡ୍ୟାସବୋର୍ଡ ଖୋଲନ୍ତୁ",

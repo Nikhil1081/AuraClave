@@ -47,7 +47,7 @@ export default function Home() {
         <Brand showTagline />
         <div className="nav-links">
           <a href="#features">{t("nav_features")}</a>
-          <a href="#about">{t("nav_why")}</a>
+          <a href="#about">{t("nav_about")}</a>
         </div>
         <div className="nav-actions">
           <LanguageSelector />
