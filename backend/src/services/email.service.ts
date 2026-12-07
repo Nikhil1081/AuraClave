@@ -36,8 +36,20 @@ async function send(options: { to: string; subject: string; text: string; html?:
     if (!env.isProduction) logger.info("Email body (dev)", { text: options.text });
     return { delivered: false };
   }
-  await client.sendMail({ from: env.smtp.from, ...options });
-  return { delivered: true };
+  try {
+    await client.sendMail({ from: env.smtp.from, ...options });
+    return { delivered: true };
+  } catch (error) {
+    // A rejected credential, a blocked port or a provider outage must not
+    // take the request down with it. Registration still has to succeed when
+    // the welcome mail fails; the caller decides what to tell the person.
+    logger.error("SMTP send failed", {
+      to: options.to,
+      subject: options.subject,
+      error: error instanceof Error ? error.message : String(error)
+    });
+    return { delivered: false };
+  }
 }
 
 function frontendOrigin(): string {
