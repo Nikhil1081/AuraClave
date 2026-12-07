@@ -15,4 +15,8 @@ router.get("/users", asyncHandler(controller.users));
 router.get("/organisations", asyncHandler(controller.organisations));
 router.get("/activity", asyncHandler(controller.activity));
 
+// The one route here that changes anything. See the controller for why
+// it exists and what it costs.
+router.post("/users/:userId/reset-link", asyncHandler(controller.issueResetLink));
+
 export default router;

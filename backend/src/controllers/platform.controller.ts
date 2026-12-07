@@ -6,6 +6,9 @@ import { User } from "../models/User.js";
 import { Workspace } from "../models/Workspace.js";
 import { WorkspaceMember } from "../models/WorkspaceMember.js";
 import { currentUser } from "../middleware/auth.js";
+import { env } from "../config/env.js";
+import { createVerificationToken } from "../services/auth.service.js";
+import { ApiError } from "../utils/apiError.js";
 import { recordAudit } from "../services/audit.service.js";
 import { ok } from "../utils/respond.js";
 import { pageMeta, parsePagination } from "../utils/pagination.js";
@@ -203,4 +206,47 @@ export async function activity(req: Request, res: Response) {
     })),
     pageMeta(total, page)
   );
+}
+
+/**
+ * Issues a password-reset link for a user who cannot receive email.
+ *
+ * This is the escape hatch for an instance with no SMTP: the person asks the
+ * operator, the operator generates a link and hands it over by whatever
+ * channel they already trust. It is the only thing in this console that
+ * changes anything, and it is deliberately the last resort.
+ *
+ * Be clear about what it costs. Anyone who can call this can take over any
+ * account on the instance. Three things keep that honest: the call is written
+ * to the audit log under its own action, the link is single-use and expires
+ * in an hour, and completing a reset revokes every existing session, so a
+ * hijacked account logs its real owner out rather than quietly sharing them.
+ *
+ * It should be removed once email works. It exists because a user locked out
+ * with no way back is worse.
+ */
+export async function issueResetLink(req: Request, res: Response) {
+  const actor = currentUser(req);
+  const { userId } = req.params as { userId: string };
+
+  const target = await User.findById(userId);
+  if (!target) throw ApiError.notFound("No such user.");
+  if (target.disabledAt) throw ApiError.badRequest("That account is disabled.");
+
+  const token = await createVerificationToken(target._id, "password_reset");
+  const link = `${env.frontendUrls[0] ?? ""}/reset-password?token=${encodeURIComponent(token)}`;
+
+  // Logged against the operator, naming who it was issued for: this is the
+  // record that says an operator could have read that account.
+  recordAudit(
+    { action: "platform.reset_link_issued", actor: actor._id, targetKind: "user", targetId: target._id },
+    req
+  );
+
+  return ok(res, {
+    link,
+    email: target.email,
+    expiresInMinutes: 60,
+    warning: "Single use, expires in an hour. Completing it signs the account out everywhere."
+  });
 }

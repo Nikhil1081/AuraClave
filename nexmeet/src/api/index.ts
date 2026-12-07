@@ -937,6 +937,12 @@ export const platformApi = {
   },
   activity() {
     return requestData<PlatformActivityRow[]>("/platform/activity", { query: { limit: 50 } });
+  },
+  issueResetLink(userId: string) {
+    return requestData<{ link: string; email: string; expiresInMinutes: number; warning: string }>(
+      `/platform/users/${userId}/reset-link`,
+      { method: "POST" }
+    );
   }
 };
 

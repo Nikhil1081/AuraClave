@@ -160,7 +160,7 @@ export default function Auth() {
                 ? "A better way to bring people together."
                 : mode === "mfa"
                   ? "Enter the six-digit code from your authenticator app, or one of your backup codes."
-                  : "Enter your email address and we will send you a link to set a new password."}
+                  : "Enter your email address and we will send you a link to set a new password. If you signed up with Google, sign in with Google instead \u2014 you do not need a password at all."}
           </p>
           <form onSubmit={submit} className="form-stack">
             {mode === "signup" && (

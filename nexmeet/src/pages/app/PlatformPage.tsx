@@ -48,6 +48,18 @@ export default function PlatformPage() {
   const [orgs, setOrgs] = useState<PlatformOrgRow[]>([]);
   const [activity, setActivity] = useState<PlatformActivityRow[]>([]);
   const [search, setSearch] = useState("");
+  /** Shown once, for the operator to pass on. Never persisted anywhere. */
+  const [resetLink, setResetLink] = useState<{ email: string; link: string } | null>(null);
+
+  async function issueReset(row: PlatformUserRow) {
+    setError(null);
+    try {
+      const result = await platformApi.issueResetLink(row.id);
+      setResetLink({ email: result.email, link: result.link });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not create a reset link.");
+    }
+  }
 
   const load = useCallback(async () => {
     setBusy(true);
@@ -110,6 +122,29 @@ export default function PlatformPage() {
       </div>
 
       {error && <Alert tone="danger">{error}</Alert>}
+
+      {resetLink && (
+        <Alert tone="warning">
+          <strong>Reset link for {resetLink.email}</strong>
+          <p className="ac-small" style={{ margin: "6px 0" }}>
+            Single use, expires in an hour. Completing it signs that account out everywhere. Send it only to the
+            person who asked, and only by a channel you trust.
+          </p>
+          <code className="platform-reset-link">{resetLink.link}</code>
+          <div className="ac-row" style={{ marginTop: 10 }}>
+            <button
+              type="button"
+              className="ac-btn ac-btn-outline ac-btn-sm"
+              onClick={() => void navigator.clipboard?.writeText(resetLink.link)}
+            >
+              Copy
+            </button>
+            <button type="button" className="ac-btn ac-btn-outline ac-btn-sm" onClick={() => setResetLink(null)}>
+              Done
+            </button>
+          </div>
+        </Alert>
+      )}
       {busy && <LoadingBlock rows={4} />}
 
       {!busy && tab === "overview" && overview && (
@@ -178,6 +213,7 @@ export default function PlatformPage() {
                       <th>Joined</th>
                       <th>Last sign-in</th>
                       <th>Orgs</th>
+                      <th />
                     </tr>
                   </thead>
                   <tbody>
@@ -189,6 +225,15 @@ export default function PlatformPage() {
                         <td><RelativeTime value={row.createdAt} /></td>
                         <td>{row.lastLoginAt ? <RelativeTime value={row.lastLoginAt} /> : <span className="ac-dim">Never</span>}</td>
                         <td>{row.workspaces}</td>
+                        <td>
+                          <button
+                            type="button"
+                            className="ac-btn ac-btn-outline ac-btn-sm"
+                            onClick={() => void issueReset(row)}
+                          >
+                            Reset link
+                          </button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
