@@ -125,6 +125,7 @@ export default function AuraWeaveConference({
     peers,
     totalParticipants,
     isAudioMuted,
+    isLocalSpeaking,
     isVideoMuted,
     isScreenSharing,
     chatMessages,
@@ -215,6 +216,13 @@ export default function AuraWeaveConference({
   const [transcript, setTranscript] = useState<{ speaker: string; text: string; time: string }[]>([]);
   const recognitionRef = useRef<any>(null);
   const captionTimeoutRef = useRef<any>(null);
+  /**
+   * Read inside the recogniser callback. A ref rather than a dependency so
+   * muting does not tear down and rebuild the recogniser mid-sentence.
+   */
+  const captionGateRef = useRef({ muted: false, speaking: false });
+  /** Keeps speaker view steady through the pauses between sentences. */
+  const lastSpeakerRef = useRef<string | null>(null);
 
   // Setup broadcasted captions listener
   useEffect(() => {
@@ -263,6 +271,21 @@ export default function AuraWeaveConference({
 
     recognition.onresult = (event: any) => {
       if (isCancelled) return;
+
+      // The Web Speech API listens to the raw microphone, which is not the
+      // same thing as "this person is talking". Two ways that goes wrong:
+      //
+      // Muted. Muting stops LiveKit publishing the track; it does not stop
+      // the browser's recogniser, which has its own capture. Captions kept
+      // appearing under your name while you sat there muted.
+      //
+      // Speaker bleed. On laptop speakers the other person's voice comes out
+      // of yours, back in through your mic, and gets transcribed as you.
+      // Echo cancellation reduces this; it does not remove it.
+      //
+      // So defer to LiveKit's voice-activity detection on the published
+      // track: if it does not think we are speaking, this audio is not ours.
+      if (captionGateRef.current.muted || !captionGateRef.current.speaking) return;
       let interim = "";
       let final = "";
 
@@ -624,6 +647,10 @@ export default function AuraWeaveConference({
   const myAvatar = user?.avatarUrl || "";
   const myInitial = (myName.trim() || "U")[0].toUpperCase();
 
+  useEffect(() => {
+    captionGateRef.current = { muted: isAudioMuted, speaking: isLocalSpeaking };
+  }, [isAudioMuted, isLocalSpeaking]);
+
   const remotePeers = peers
     .filter(
       (peer) =>
@@ -633,7 +660,24 @@ export default function AuraWeaveConference({
     );
 
   const hasScreenShare = isScreenSharing || remotePeers.some(p => p.isScreenSharing);
+  useEffect(() => {
+    // Remember the speaker, so a pause between sentences does not throw the
+    // spotlight back to whoever happens to be first in the list.
+    const speaking = remotePeers.find((peer) => peer.isSpeaking);
+    if (speaking) lastSpeakerRef.current = speaking.peerId;
+  }, [remotePeers]);
+
   const screenSharePeer = remotePeers.find((peer) => peer.isScreenSharing);
+
+  /**
+   * Speaker view showed every tile in a single grid cell, so they stacked on
+   * top of each other. It needs an actual subject: whoever is talking, else
+   * whoever was last talking, else the first other person in the room.
+   */
+  const spotlitPeer =
+    remotePeers.find((peer) => peer.isSpeaking) ??
+    remotePeers.find((peer) => peer.peerId === lastSpeakerRef.current) ??
+    remotePeers[0];
 
   // Sharing always switches to a presenter-plus-sidebar layout, including two-person calls.
   const gridClass =
@@ -1005,8 +1049,9 @@ export default function AuraWeaveConference({
                     {isScreenSharing && <div className="tile-screen-badge">Presenting Screen</div>}
                   </div>
 
-                  {/* Remote participants */}
-                  {remotePeers.map((peer) => (
+                  {/* Remote participants. Speaker view shows only the one
+                      being spoken by; every other mode shows everyone. */}
+                  {(layoutMode === "speaker" && spotlitPeer ? [spotlitPeer] : remotePeers).map((peer) => (
                     <RemotePeerTile
                       key={peer.peerId}
                       peer={peer}

@@ -592,3 +592,15 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--ac-text-sm); letter-spacing: 0.04em;
 }
 .platform-reset-link { display: block; word-break: break-all; font-size: var(--ac-text-xs); padding: 8px 10px; border-radius: 7px; background: rgba(0, 0, 0, 0.25); }
+
+/* Layout switching: the grid used to jump between shapes with no motion, so
+   a change read as a glitch rather than a transition. Tiles animate in, and
+   the speaking ring fades instead of snapping. */
+.auraweave-grid { transition: grid-template-columns 280ms cubic-bezier(.4,0,.2,1), grid-template-rows 280ms cubic-bezier(.4,0,.2,1), gap 280ms ease; }
+.auraweave-tile { animation: tile-in 260ms cubic-bezier(.33,1,.68,1) both; transition: box-shadow 200ms ease, outline-color 200ms ease, transform 260ms cubic-bezier(.4,0,.2,1); }
+@keyframes tile-in { from { opacity: 0; transform: scale(.965); } to { opacity: 1; transform: scale(1); } }
+.tile-speaking-badge { animation: badge-in 180ms ease both; }
+@keyframes badge-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .auraweave-grid, .auraweave-tile, .tile-speaking-badge { transition: none; animation: none; }
+}

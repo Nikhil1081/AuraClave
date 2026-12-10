@@ -118,6 +118,8 @@ export function useAuraWeave({
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [peers, setPeers] = useState<Map<string, AuraWeavePeer>>(new Map());
   const [isAudioMuted, setIsAudioMuted] = useState(true);
+  /** LiveKit's own voice-activity detection on the published track. */
+  const [isLocalSpeaking, setIsLocalSpeaking] = useState(false);
   const [isVideoMuted, setIsVideoMuted] = useState(true);
   const [isScreenSharing, setIsScreenSharing] = useState(false);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
@@ -141,6 +143,7 @@ export function useAuraWeave({
     const stream = participantStream(room.localParticipant, localStreamRef.current);
     setLocalStream(stream);
     setIsAudioMuted(!room.localParticipant.isMicrophoneEnabled);
+    setIsLocalSpeaking(room.localParticipant.isSpeaking);
     setIsVideoMuted(!room.localParticipant.isCameraEnabled);
     setIsScreenSharing(room.localParticipant.isScreenShareEnabled);
   }, [room]);
@@ -249,7 +252,11 @@ export function useAuraWeave({
         typeof message.text === "string" &&
         message.text.length <= 2000
       ) {
-        onCaptionReceivedRef.current?.(message.speaker.slice(0, 120), message.text);
+        // The name comes from LiveKit's view of who sent the packet, never
+        // from the packet itself. A participant must not be able to put words
+        // in someone else's mouth by typing their name into the payload.
+        const senderName = participant?.name || participant?.identity || "Participant";
+        onCaptionReceivedRef.current?.(senderName.slice(0, 120), message.text);
       } else if (message.type === "hand") {
         const handUser: HandRaisedUser = {
           peerId: participant?.identity || "",
@@ -296,7 +303,12 @@ export function useAuraWeave({
           .on(RoomEvent.TrackUnmuted, onParticipantChanged)
           .on(RoomEvent.ParticipantConnected, (participant) => refreshParticipant(participant))
           .on(RoomEvent.ParticipantDisconnected, () => syncPeers())
-          .on(RoomEvent.ActiveSpeakersChanged, () => syncPeers())
+          .on(RoomEvent.ActiveSpeakersChanged, () => {
+            // Local too: the caption pipeline needs to know whether *we* are
+            // the one talking, not just who else is.
+            syncLocal();
+            syncPeers();
+          })
           .on(RoomEvent.Reconnecting, () => setConnectionStatus('reconnecting'))
           .on(RoomEvent.Reconnected, () => {
             setConnectionStatus('connected');
@@ -522,6 +534,7 @@ export function useAuraWeave({
     myHandRaised,
     reactions,
     isAudioMuted,
+    isLocalSpeaking,
     isVideoMuted,
     isScreenSharing,
     chatMessages,
