@@ -17,6 +17,35 @@ import request from "supertest";
 export const TEST_URI = process.env.MONGODB_TEST_URI ?? process.env.MONGODB_URI ?? "";
 export const hasDatabase = TEST_URI.length > 0;
 
+/**
+ * Every run wipes every collection in the target database, and the URI falls
+ * back to MONGODB_URI — which on a developer's machine is usually production.
+ * One `npm run test:integration` in the wrong shell would have deleted the
+ * live data with no warning and no way back.
+ *
+ * So the database has to say it is a test database. Not a suggestion: the run
+ * aborts otherwise.
+ */
+function assertSafeToWipe(uri: string): void {
+  // Last path segment before any query string is the database name.
+  const name = uri.split("?")[0].split("/").pop() ?? "";
+  if (!name) {
+    throw new Error(
+      "The test database URI has no database name. Point MONGODB_TEST_URI at a scratch database, " +
+        "for example mongodb+srv://.../auraclave-test"
+    );
+  }
+  if (!/test/i.test(name)) {
+    throw new Error(
+      `Refusing to run: these specs delete every document in "${name}", and its name does not ` +
+        `contain "test". Set MONGODB_TEST_URI to a scratch database such as "${name}-test". ` +
+        "Never point it at the database the live app uses."
+    );
+  }
+}
+
+if (hasDatabase) assertSafeToWipe(TEST_URI);
+
 export async function connectTestDatabase(): Promise<void> {
   if (!hasDatabase) return;
   if (mongoose.connection.readyState === 1) return;

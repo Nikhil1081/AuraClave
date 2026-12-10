@@ -87,9 +87,16 @@ export async function authorize(req: Request, res: Response) {
   const user = currentUser(req);
   if (!google.isConfigured()) throw ApiError.unavailable(google.UNAVAILABLE);
 
+  // Calendar only when it is asked for. It is the one sensitive scope here,
+  // and requesting it brings the unverified-app warning and the 100-user cap
+  // along with it. Drive export and sign-in should not pay that price.
+  const wantsCalendar = String((req.query as Record<string, unknown>).calendar ?? "") === "true";
+
   const url = google.buildAuthUrl({
     state: signState({ intent: "connect", uid: String(user._id) }),
-    scopes: [...google.IDENTITY_SCOPES, ...google.DATA_SCOPES],
+    scopes: wantsCalendar
+      ? [...google.IDENTITY_SCOPES, ...google.DATA_SCOPES]
+      : [...google.IDENTITY_SCOPES, ...google.DRIVE_SCOPES],
     loginHint: user.email
   });
   return ok(res, { url });

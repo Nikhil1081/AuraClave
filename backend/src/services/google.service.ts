@@ -38,10 +38,21 @@ export const IDENTITY_SCOPES = ["openid", "email", "profile"];
  * The broader drive scope would also put the app into Google's restricted-scope
  * review. calendar.events is sensitive but not restricted.
  */
-export const DATA_SCOPES = [
-  "https://www.googleapis.com/auth/calendar.events",
-  "https://www.googleapis.com/auth/drive.file"
-];
+export const DRIVE_SCOPES = ["https://www.googleapis.com/auth/drive.file"];
+
+/**
+ * calendar.events is a *sensitive* scope. Any app configured to request one is
+ * capped at 100 users and shows an unverified-app warning until Google
+ * approves it, and approval needs a domain we own. drive.file is not
+ * sensitive, so Drive export carries none of that.
+ *
+ * Keeping them apart means the cap only touches people who actually turn on
+ * calendar sync, instead of everyone who connects Google for anything.
+ */
+export const CALENDAR_SCOPES = ["https://www.googleapis.com/auth/calendar.events"];
+
+/** Everything, for someone who wants calendar sync too. */
+export const DATA_SCOPES = [...CALENDAR_SCOPES, ...DRIVE_SCOPES];
 
 export function isConfigured(): boolean {
   return env.google.configured;
