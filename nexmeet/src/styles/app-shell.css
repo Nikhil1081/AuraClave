@@ -608,7 +608,7 @@
 /* ---- Meeting: emoji picker, raised hands, floating reactions ---- */
 
 .emoji-picker {
-  position: absolute; bottom: calc(100% + 10px); right: 0; width: min(340px, calc(100vw - 32px));
+  position: absolute; right: 0; width: min(340px, calc(100vw - 32px));
   background: var(--ac-surface-raised, #15171f); border: 1px solid var(--ac-border); border-radius: 14px;
   box-shadow: 0 18px 50px rgba(0, 0, 0, .5); overflow: hidden; z-index: 60;
   animation: picker-in 160ms cubic-bezier(.33, 1, .68, 1) both;
@@ -728,3 +728,14 @@
 .pip-return:hover { background: #6b74e8; }
 .pip-home { display: contents; }
 .pip-placeholder { display: grid; place-content: center; gap: 12px; justify-items: center; height: 100%; color: var(--ac-text-muted); }
+
+/* Opens away from whichever edge the trigger sits near. The toolbar at the
+   foot of the page wants it above; the Reactions button in the header wants
+   it below, and upward there put it off the top of the screen entirely. */
+.emoji-picker.place-up { bottom: calc(100% + 10px); }
+.emoji-picker.place-down { top: calc(100% + 10px); }
+.emoji-picker.place-down { animation-name: picker-in-down; }
+@keyframes picker-in-down { from { opacity: 0; transform: translateY(-8px) scale(.97); } to { opacity: 1; transform: none; } }
+/* Never taller than the space it has. */
+.emoji-picker { max-height: min(380px, calc(100vh - 96px)); display: flex; flex-direction: column; }
+.emoji-scroll { flex: 1; min-height: 0; }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Search } from "lucide-react";
 
 /**
@@ -182,12 +182,21 @@ export function EmojiPicker({ onPick, onClose }: { onPick: (emoji: string) => vo
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(CATEGORIES[0].id);
   const [recent, setRecent] = useState<string[]>([]);
+  /**
+   * Opens upward by default, which is right for a toolbar at the foot of the
+   * page. The Reactions button lives in the header, where upward puts the
+   * whole panel off the top of the screen. Measured rather than assumed, so
+   * it stays correct wherever the trigger ends up.
+   */
+  const [placement, setPlacement] = useState<"up" | "down">("up");
   const panelRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
-  useEffect(() => {
+  // Layout effect, not effect: this runs before the browser paints, so the
+  // panel is never shown in the wrong place for a frame first.
+  useLayoutEffect(() => {
     try {
       const stored = window.localStorage.getItem(RECENT_KEY);
       if (stored) setRecent(JSON.parse(stored) as string[]);
@@ -196,6 +205,13 @@ export function EmojiPicker({ onPick, onClose }: { onPick: (emoji: string) => vo
       // convenience, never a reason to fail to open.
     }
     searchRef.current?.focus();
+
+    const panel = panelRef.current;
+    if (panel) {
+      const rect = panel.getBoundingClientRect();
+      // 8px of breathing room; below the viewport top means it would be cut off.
+      if (rect.top < 8) setPlacement("down");
+    }
   }, []);
 
   useEffect(() => {
@@ -248,7 +264,12 @@ export function EmojiPicker({ onPick, onClose }: { onPick: (emoji: string) => vo
   const shown = CATEGORIES.find((category) => category.id === active) ?? CATEGORIES[0];
 
   return (
-    <div className="emoji-picker" ref={panelRef} role="dialog" aria-label="Choose a reaction">
+    <div
+      className={`emoji-picker place-${placement}`}
+      ref={panelRef}
+      role="dialog"
+      aria-label="Choose a reaction"
+    >
       <div className="emoji-search">
         <Search size={14} />
         <input
