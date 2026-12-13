@@ -416,9 +416,9 @@
   height: 56px !important;
 }
 
-.control-btn.ai-btn {
-  background: #3c4043 !important;
-}
+/* The AI gradient is defined further down this file, but this flat grey
+   carried !important and won, so AI Notes rendered as an ordinary grey
+   button. Removing the override lets the intended treatment through. */
 
 .chat-unread-badge {
   position: absolute;

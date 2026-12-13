@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   Mic,
@@ -44,6 +44,8 @@ import HostAdmissionBanner from "./HostAdmissionBanner";
 import LanguageSelector from "./LanguageSelector";
 import { useAuraWeave, type AuraWeavePeer } from "../lib/auraweave";
 import { useAuth } from "../contexts/AuthContext";
+import { EmojiPicker } from "./meeting/EmojiPicker";
+import { closeAnyPip, openDocumentPip, openVideoPip, pipSupport } from "../lib/pictureInPicture";
 import { useLanguage } from "../contexts/LanguageContext";
 import { aiApi, meetingApi } from "../api/index.js";
 import { Field, Modal } from "./ui/index.js";
@@ -153,6 +155,7 @@ export default function AuraWeaveConference({
     toggleScreenShare,
     toggleRaiseHand,
     myHandRaised,
+    handsRaised,
     sendReaction,
     reactions,
     broadcastCaption,
@@ -238,6 +241,17 @@ export default function AuraWeaveConference({
   const captionGateRef = useRef({ muted: false, speaking: false });
   /** Keeps speaker view steady through the pauses between sentences. */
   const lastSpeakerRef = useRef<string | null>(null);
+  /**
+   * True once the viewer picks a layout while a share is running. Reset when
+   * the share ends, so the next share starts on presenter again rather than
+   * silently inheriting a choice made ten minutes ago.
+   */
+  const layoutChosenDuringShareRef = useRef(false);
+  /** The node moved into the PiP window, and where to put it back. */
+  const pipContentRef = useRef<HTMLDivElement>(null);
+  const pipHomeRef = useRef<HTMLDivElement>(null);
+  const pipHandleRef = useRef<{ close(): void } | null>(null);
+  const [pipActive, setPipActive] = useState(false);
 
   // Setup broadcasted captions listener
   useEffect(() => {
@@ -666,13 +680,15 @@ export default function AuraWeaveConference({
     captionGateRef.current = { muted: isAudioMuted, speaking: isLocalSpeaking };
   }, [isAudioMuted, isLocalSpeaking]);
 
-  const remotePeers = peers
-    .filter(
-      (peer) =>
-        peer.peerId !== myPeerId &&
-        (!user?.id || peer.userId !== user.id) &&
-        (!myName || peer.name !== myName)
-    );
+  /**
+   * Identity is peer id and user id. It used to also drop anyone whose display
+   * name matched ours, which silently removed a real participant from the call
+   * whenever two people shared a name — "Nikhil" and "Nikhil", or two students
+   * who never set one. Names are not identifiers.
+   */
+  const remotePeers = peers.filter(
+    (peer) => peer.peerId !== myPeerId && (!user?.id || peer.userId !== user.id)
+  );
 
   const hasScreenShare = isScreenSharing || remotePeers.some(p => p.isScreenSharing);
   useEffect(() => {
@@ -681,6 +697,68 @@ export default function AuraWeaveConference({
     const speaking = remotePeers.find((peer) => peer.isSpeaking);
     if (speaking) lastSpeakerRef.current = speaking.peerId;
   }, [remotePeers]);
+
+  useEffect(() => {
+    // A finished share clears the override, so the next one opens on presenter.
+    if (!hasScreenShare) layoutChosenDuringShareRef.current = false;
+  }, [hasScreenShare]);
+
+  // Built once per render. Scanning the hand and reaction lists inside every
+  // tile would be O(tiles x events) for no reason.
+  const raisedHandPeerIds = useMemo(
+    () => new Set(handsRaised.map((entry) => entry.peerId)),
+    [handsRaised]
+  );
+  const reactionsByPeer = useMemo(() => {
+    const map = new Map<string, { id: string; emoji: string }[]>();
+    for (const reaction of reactions) {
+      const list = map.get(reaction.peerId) ?? [];
+      list.push({ id: reaction.id, emoji: reaction.emoji });
+      map.set(reaction.peerId, list);
+    }
+    return map;
+  }, [reactions]);
+
+  const pipMode = useMemo(() => pipSupport(), []);
+
+  function restorePipContent() {
+    const content = pipContentRef.current;
+    const home = pipHomeRef.current;
+    // The node was moved, not copied — a cloned video has no srcObject and
+    // renders black — so it has to come home or the tile stays empty.
+    if (content && home && content.parentElement !== home) home.appendChild(content);
+    pipHandleRef.current = null;
+    setPipActive(false);
+  }
+
+  async function togglePip() {
+    if (pipActive) {
+      pipHandleRef.current?.close();
+      await closeAnyPip();
+      restorePipContent();
+      return;
+    }
+
+    if (pipMode === "document" && pipContentRef.current) {
+      const handle = await openDocumentPip(pipContentRef.current, {
+        onClose: restorePipContent
+      });
+      if (handle) {
+        pipHandleRef.current = handle;
+        setPipActive(true);
+      }
+      return;
+    }
+
+    if (pipMode === "video") {
+      // One video only on this path, so it shows whoever is being spoken by.
+      const video = meetingPageRef.current?.querySelector<HTMLVideoElement>(".remote-tile video");
+      if (video && (await openVideoPip(video))) {
+        setPipActive(true);
+        video.addEventListener("leavepictureinpicture", () => setPipActive(false), { once: true });
+      }
+    }
+  }
 
   const screenSharePeer = remotePeers.find((peer) => peer.isScreenSharing);
 
@@ -694,9 +772,17 @@ export default function AuraWeaveConference({
     remotePeers.find((peer) => peer.peerId === lastSpeakerRef.current) ??
     remotePeers[0];
 
-  // Sharing always switches to a presenter-plus-sidebar layout, including two-person calls.
+  /**
+   * A share used to force the presenter layout outright, which is why the
+   * layout button appeared dead while anyone was presenting — it changed the
+   * state and the state was then ignored.
+   *
+   * Presenter remains the right default the moment a share starts, because it
+   * is what people want nine times in ten. It is now a default rather than a
+   * cage: choose a layout and that choice is kept, share or no share.
+   */
   const gridClass =
-    hasScreenShare
+    hasScreenShare && !layoutChosenDuringShareRef.current
       ? "layout-screen-share"
       : layoutMode === "focus"
         ? "layout-focus"
@@ -839,21 +925,13 @@ export default function AuraWeaveConference({
               <span>Reactions</span>
             </button>
             {showReactions && (
-              <div className="reaction-picker">
-                {["👍", "👏", "😂", "❤️", "🎉", "💡"].map((emoji) => (
-                  <button
-                    type="button"
-                    key={emoji}
-                    onClick={() => {
-                      void sendReaction(emoji);
-                      setShowReactions(false);
-                    }}
-                    aria-label={`Send ${emoji} reaction`}
-                  >
-                    {emoji}
-                  </button>
-                ))}
-              </div>
+              <EmojiPicker
+                onPick={(emoji) => {
+                  void sendReaction(emoji);
+                  setShowReactions(false);
+                }}
+                onClose={() => setShowReactions(false)}
+              />
             )}
           </div>
         </div>
@@ -901,7 +979,15 @@ export default function AuraWeaveConference({
             </div>
           )}
           {/* Participant video grid */}
-          <div className={`auraweave-grid ${gridClass}`}>
+          {/* Home for the node that moves into the PiP window and back. */}
+          <div ref={pipHomeRef} className={pipActive ? "pip-away" : undefined}>
+            <div ref={pipContentRef} className="pip-content">
+              {pipActive && (
+                <button type="button" className="pip-return" onClick={() => void togglePip()}>
+                  Return to meeting
+                </button>
+              )}
+              <div className={`auraweave-grid ${gridClass}`}>
             {(() => {
               if (gridClass === "layout-screen-share" && hasScreenShare) {
                 return (
@@ -1011,6 +1097,8 @@ export default function AuraWeaveConference({
                           key={peer.peerId}
                           peer={peer}
                           isHost={isHost}
+                          handRaised={raisedHandPeerIds.has(peer.peerId)}
+                          reactions={reactionsByPeer.get(peer.peerId)}
                           onMute={(item) => moderateParticipant("mute", item)}
                           onRemove={(item) => moderateParticipant("remove", item)}
                         />
@@ -1071,6 +1159,8 @@ export default function AuraWeaveConference({
                       key={peer.peerId}
                       peer={peer}
                       isHost={isHost}
+                      handRaised={raisedHandPeerIds.has(peer.peerId)}
+                      reactions={reactionsByPeer.get(peer.peerId)}
                       onMute={(item) => moderateParticipant("mute", item)}
                       onRemove={(item) => moderateParticipant("remove", item)}
                     />
@@ -1087,6 +1177,8 @@ export default function AuraWeaveConference({
                 <p className="text-slate-400 text-sm">Other participants will appear here when they join.</p>
               </div>
             )}
+              </div>
+            </div>
           </div>
 
           {/* Live Closed Captions */}
@@ -1252,7 +1344,8 @@ export default function AuraWeaveConference({
               <button
                 type="button"
                 className="control-btn tint-layout"
-                onClick={() =>
+                onClick={() => {
+                  layoutChosenDuringShareRef.current = true;
                   setLayoutMode((current) =>
                     current === "gallery"
                       ? "focus"
@@ -1261,14 +1354,31 @@ export default function AuraWeaveConference({
                         : current === "speaker"
                           ? "pip"
                           : "gallery"
-                  )
-                }
+                  );
+                }}
                 title={`Change layout (current: ${LAYOUTS[layoutMode].label})`}
                 aria-label={`Change layout, currently ${LAYOUTS[layoutMode].label}`}
               >
                 {LAYOUTS[layoutMode].icon(isCompactToolbar ? 19 : 20)}
                 <span className="btn-label">{LAYOUTS[layoutMode].label}</span>
               </button>
+
+              {pipMode !== "unsupported" && (
+                <button
+                  type="button"
+                  className={`control-btn tint-layout${pipActive ? " accent" : ""}`}
+                  onClick={() => void togglePip()}
+                  title={
+                    pipActive
+                      ? "Close the floating window"
+                      : "Keep the meeting visible while you work in another tab"
+                  }
+                  aria-label={pipActive ? "Close picture in picture" : "Open picture in picture"}
+                >
+                  <PictureInPicture2 size={isCompactToolbar ? 19 : 20} />
+                  <span className="btn-label">{pipActive ? "In PiP" : "Pop out"}</span>
+                </button>
+              )}
 
               <LanguageSelector compact dropUp />
 
@@ -1566,11 +1676,16 @@ export default function AuraWeaveConference({
 function RemotePeerTile({
   peer,
   isHost,
+  handRaised,
+  reactions,
   onMute,
   onRemove
 }: {
   peer: AuraWeavePeer;
   isHost?: boolean;
+  handRaised?: boolean;
+  /** Reactions this person sent, so they rise from their own tile. */
+  reactions?: { id: string; emoji: string }[];
   onMute?: (peer: AuraWeavePeer) => void;
   onRemove?: (peer: AuraWeavePeer) => void;
 }) {
@@ -1610,7 +1725,27 @@ function RemotePeerTile({
   }, [peer.stream]);
 
   return (
-    <div className={`auraweave-tile remote-tile ${peer.isSpeaking ? "is-speaking" : ""}`}>
+    <div
+      className={`auraweave-tile remote-tile ${peer.isSpeaking ? "is-speaking" : ""}${
+        handRaised ? " has-hand" : ""
+      }`}
+    >
+      {handRaised && (
+        <div className="tile-hand" title={`${peer.name} raised their hand`}>
+          <span className="tile-hand-emoji" aria-hidden="true">✋</span>
+          <span className="sr-only">{peer.name} raised their hand</span>
+        </div>
+      )}
+
+      {reactions && reactions.length > 0 && (
+        <div className="tile-reactions" aria-hidden="true">
+          {reactions.map((reaction) => (
+            <span key={reaction.id} className="tile-reaction">
+              {reaction.emoji}
+            </span>
+          ))}
+        </div>
+      )}
       {/* Background audio pipeline: guarantees 100% audio transmission regardless of video visibility */}
       <audio ref={audioRef} autoPlay playsInline controls={false} />
 

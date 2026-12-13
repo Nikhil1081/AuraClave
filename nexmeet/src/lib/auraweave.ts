@@ -131,7 +131,11 @@ export function useAuraWeave({
   const [error, setError] = useState<string | null>(null);
   const [handsRaised, setHandsRaised] = useState<HandRaisedUser[]>([]);
   const [myHandRaised, setMyHandRaised] = useState(false);
-  const [reactions, setReactions] = useState<{ id: string; emoji: string; name: string }[]>([]);
+  // peerId lets a reaction float from the tile of whoever sent it instead of
+  // from one shared corner of the screen.
+  const [reactions, setReactions] = useState<
+    { id: string; emoji: string; name: string; peerId: string }[]
+  >([]);
   const [networkLevel, setNetworkLevel] = useState<'good' | 'fair' | 'poor'>('good');
   const onCaptionReceivedRef = useRef<((speaker: string, text: string) => void) | null>(null);
   const localStreamRef = useRef<MediaStream>(new MediaStream());
@@ -273,9 +277,10 @@ export function useAuraWeave({
         const reaction = {
           id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
           emoji: message.emoji,
-          name: participant?.name || "Participant"
+          name: participant?.name || "Participant",
+          peerId: participant?.identity ?? ""
         };
-        setReactions((previous) => [...previous.slice(-4), reaction]);
+        setReactions((previous) => [...previous.slice(-24), reaction]);
         window.setTimeout(() => {
           setReactions((previous) => previous.filter((item) => item.id !== reaction.id));
         }, 3000);
@@ -514,9 +519,10 @@ export function useAuraWeave({
     const reaction = {
       id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       emoji,
-      name: user?.name || "You"
+      name: user?.name || "You",
+      peerId: room.localParticipant.identity
     };
-    setReactions((previous) => [...previous.slice(-4), reaction]);
+    setReactions((previous) => [...previous.slice(-24), reaction]);
     window.setTimeout(() => {
       setReactions((previous) => previous.filter((item) => item.id !== reaction.id));
     }, 3000);
