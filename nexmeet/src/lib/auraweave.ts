@@ -120,6 +120,18 @@ export function useAuraWeave({
   const [isAudioMuted, setIsAudioMuted] = useState(true);
   /** LiveKit's own voice-activity detection on the published track. */
   const [isLocalSpeaking, setIsLocalSpeaking] = useState(false);
+  /**
+   * Peers who have captions switched on.
+   *
+   * Transcription happens on each speaker's own machine, so a participant
+   * only ever captions themselves. That meant captions appeared to be broken
+   * unless every single person in the room had turned them on: you enabled
+   * them, saw your own words, and concluded the other person's were lost.
+   *
+   * Announcing who wants captions lets a client transcribe its own speech
+   * because somebody else is reading, which is what people expect from Meet.
+   */
+  const [peersWantingCaptions, setPeersWantingCaptions] = useState<Set<string>>(new Set());
   const [isVideoMuted, setIsVideoMuted] = useState(true);
   const [isScreenSharing, setIsScreenSharing] = useState(false);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
@@ -279,6 +291,18 @@ export function useAuraWeave({
             ? [...previous.filter((item) => item.peerId !== handUser.peerId), handUser]
             : previous.filter((item) => item.peerId !== handUser.peerId)
         );
+      } else if (message.type === "captions" && typeof message.wants === "boolean") {
+        const id = participant?.identity;
+        if (id) {
+          setPeersWantingCaptions((previous) => {
+            const has = previous.has(id);
+            if (has === message.wants) return previous;
+            const next = new Set(previous);
+            if (message.wants) next.add(id);
+            else next.delete(id);
+            return next;
+          });
+        }
       } else if (message.type === "reaction" && typeof message.emoji === "string" && message.emoji.length <= 16) {
         const reaction = {
           id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
@@ -313,7 +337,17 @@ export function useAuraWeave({
           .on(RoomEvent.TrackMuted, onParticipantChanged)
           .on(RoomEvent.TrackUnmuted, onParticipantChanged)
           .on(RoomEvent.ParticipantConnected, (participant) => refreshParticipant(participant))
-          .on(RoomEvent.ParticipantDisconnected, () => syncPeers())
+          .on(RoomEvent.ParticipantDisconnected, (participant) => {
+            // Drop their caption interest with them, or the room keeps
+            // transcribing for someone who left.
+            setPeersWantingCaptions((previous) => {
+              if (!previous.has(participant.identity)) return previous;
+              const next = new Set(previous);
+              next.delete(participant.identity);
+              return next;
+            });
+            syncPeers();
+          })
           .on(RoomEvent.ActiveSpeakersChanged, () => {
             // Local too: the caption pipeline needs to know whether *we* are
             // the one talking, not just who else is.
@@ -488,6 +522,16 @@ export function useAuraWeave({
     [room, user]
   );
 
+  const announceCaptionInterest = useCallback(
+    async (wants: boolean) => {
+      await room.localParticipant.publishData(
+        new TextEncoder().encode(JSON.stringify({ type: "captions", wants })),
+        { reliable: true }
+      );
+    },
+    [room]
+  );
+
   const broadcastCaption = useCallback(
     // The language the line was spoken in travels with it. Without it a
     // receiver cannot tell whether it needs translating, and translating a
@@ -566,6 +610,8 @@ export function useAuraWeave({
     promoteToStage: () => {},
     demoteToAudience: () => {},
     broadcastCaption,
+    announceCaptionInterest,
+    someoneWantsCaptions: peersWantingCaptions.size > 0,
     networkLevel,
     setOnCaptionReceived: (fn: (speaker: string, text: string, lang: string) => void) => {
       onCaptionReceivedRef.current = fn;

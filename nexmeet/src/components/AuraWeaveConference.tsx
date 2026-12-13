@@ -176,6 +176,8 @@ export default function AuraWeaveConference({
     reactions,
     broadcastCaption,
     setOnCaptionReceived,
+    announceCaptionInterest,
+    someoneWantsCaptions,
     networkLevel
   } = useAuraWeave({
     roomName,
@@ -255,6 +257,13 @@ export default function AuraWeaveConference({
    * muting does not tear down and rebuild the recogniser mid-sentence.
    */
   const captionGateRef = useRef({ muted: false, speaking: false, lastSpokeAt: 0 });
+  /**
+   * Lets someone refuse to be transcribed even while others are reading
+   * captions. Transcription runs on their own machine and only their own
+   * finished sentences leave it, but it is still their voice being turned
+   * into text, so there has to be a way to say no.
+   */
+  const [captionsOptOut, setCaptionsOptOut] = useState(false);
   /** Keeps speaker view steady through the pauses between sentences. */
   const lastSpeakerRef = useRef<string | null>(null);
   /**
@@ -359,7 +368,14 @@ export default function AuraWeaveConference({
 
   // Web Speech Recognition for meeting participants
   useEffect(() => {
-    if (!captionsEnabled || !isStageMember) {
+    // Transcribe when anyone in the room is reading captions, not only when
+    // I am. Each person can only caption their own microphone, so requiring
+    // everybody to switch it on individually is why captions looked broken:
+    // you turned them on, saw your own words, and the other person's never
+    // arrived because their recogniser was never started.
+    const shouldTranscribe = (captionsEnabled || someoneWantsCaptions) && !captionsOptOut;
+
+    if (!shouldTranscribe || !isStageMember) {
       if (recognitionRef.current) {
         try {
           recognitionRef.current.stop();
@@ -474,7 +490,7 @@ export default function AuraWeaveConference({
     };
 
     recognition.onend = () => {
-      if (!isCancelled && captionsEnabled && isStageMember) {
+      if (!isCancelled && shouldTranscribe && isStageMember) {
         try {
           recognition.start();
         } catch {}
@@ -498,7 +514,16 @@ export default function AuraWeaveConference({
         recognitionRef.current = null;
       }
     };
-  }, [captionsEnabled, currentSpeechCode, isStageMember, user, broadcastCaption]);
+  }, [
+    captionsEnabled,
+    someoneWantsCaptions,
+    captionsOptOut,
+    currentSpeechCode,
+    isStageMember,
+    user,
+    broadcastCaption,
+    pushCaptionLine
+  ]);
 
   // Zero-Prompt Recording
   const [isRecording, setIsRecording] = useState(false);
@@ -792,6 +817,15 @@ export default function AuraWeaveConference({
   const myName = user?.fullName || user?.email || "You";
   const myAvatar = user?.avatarUrl || "";
   const myInitial = (myName.trim() || "U")[0].toUpperCase();
+
+  useEffect(() => {
+    // Tell the room whether I am reading captions, so others know to
+    // transcribe themselves. Announced on change and once on join, because a
+    // participant who arrives later has missed every earlier announcement.
+    void announceCaptionInterest(captionsEnabled).catch(() => {
+      // Data channel not ready yet; the next toggle or join will carry it.
+    });
+  }, [captionsEnabled, announceCaptionInterest, totalParticipants]);
 
   useEffect(() => {
     captionGateRef.current.muted = isAudioMuted;
@@ -1313,7 +1347,7 @@ export default function AuraWeaveConference({
           </div>
 
           {/* Live captions: a rolling stack, newest at the bottom. */}
-          {captionsEnabled && (
+          {(captionsEnabled || (someoneWantsCaptions && !captionsOptOut)) && (
             <div className="caption-stack" aria-live="polite" aria-atomic="false">
               <div className="caption-stack-head">
                 <span className="caption-stack-label">Captions</span>
@@ -1331,6 +1365,15 @@ export default function AuraWeaveConference({
                   ))}
                 </select>
               </div>
+
+              {!captionsEnabled && someoneWantsCaptions && !captionsOptOut && (
+                <p className="caption-consent">
+                  Someone in this meeting is reading captions, so your speech is being captioned too.
+                  <button type="button" onClick={() => setCaptionsOptOut(true)}>
+                    Don’t caption me
+                  </button>
+                </p>
+              )}
 
               {captionLines.length === 0 && !interimCaption ? (
                 <p className="caption-idle">

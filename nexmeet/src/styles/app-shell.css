@@ -784,3 +784,12 @@
   .caption-line:first-child:not(:last-child) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .caption-line { animation: none; } }
+.caption-consent {
+  margin: 0 0 6px; font-size: 11px; color: #a8b2c6; display: flex; align-items: center;
+  gap: 8px; flex-wrap: wrap;
+}
+.caption-consent button {
+  background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16); color: #d7deee;
+  border-radius: 6px; padding: 2px 8px; font-size: 11px; cursor: pointer;
+}
+.caption-consent button:hover { background: rgba(255,255,255,.14); }
