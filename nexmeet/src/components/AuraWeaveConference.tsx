@@ -46,7 +46,7 @@ import { useAuraWeave, type AuraWeavePeer } from "../lib/auraweave";
 import { useAuth } from "../contexts/AuthContext";
 import { EmojiPicker } from "./meeting/EmojiPicker";
 import { captionApi } from "../api/index";
-import { canRecordAudio, startServerCaptions } from "../lib/serverCaptions";
+import { canRecordAudio, startServerCaptions, RATE_LIMIT_PAUSE_MS } from "../lib/serverCaptions";
 import { closeAnyPip, openDocumentPip, openVideoPip, pipSupport } from "../lib/pictureInPicture";
 import { useLanguage } from "../contexts/LanguageContext";
 import { aiApi, meetingApi } from "../api/index.js";
@@ -259,6 +259,15 @@ export default function AuraWeaveConference({
    */
   const captionGateRef = useRef({ muted: false, speaking: false, lastSpokeAt: 0 });
   /**
+   * When the server said it was rate limited, the time to start trying again.
+   *
+   * Without this the recorder kept uploading a window every ten seconds into
+   * a quota that had already run out, which spent the day's remaining
+   * requests on calls that could only fail. Consulted by the same gate that
+   * drops silent windows, so a window refused here is never uploaded at all.
+   */
+  const captionBackoffUntilRef = useRef(0);
+  /**
    * Lets someone refuse to be transcribed even while others are reading
    * captions. Transcription runs on their own machine and only their own
    * finished sentences leave it, but it is still their voice being turned
@@ -423,6 +432,7 @@ export default function AuraWeaveConference({
         // Only windows we actually spoke through are uploaded. Silence costs
         // the same as speech, and a lesson is mostly one person talking.
         wasSpeaking: () => {
+          if (Date.now() < captionBackoffUntilRef.current) return false;
           const gate = captionGateRef.current;
           if (gate.muted) return false;
           return gate.speaking || Date.now() - gate.lastSpokeAt < 11_000;
@@ -431,18 +441,29 @@ export default function AuraWeaveConference({
           void captionApi
             .transcribe(meetingId, audio, mimeType, sourceLang)
             .then((result) => {
+              // A window that worked clears a fault left over from an earlier
+              // one, so the notice does not outlive the problem.
+              captionBackoffUntilRef.current = 0;
+              setCaptionStatus((current) =>
+                current.state === "error"
+                  ? { state: "listening", detail: "Captioning on the server" }
+                  : current
+              );
               const text = result.text.trim();
               if (!text) return;
               pushCaptionLine(speakerName, text, false);
               void broadcastCaption(speakerName, text, sourceLang);
             })
             .catch((error: unknown) => {
+              const rateLimited = error instanceof Error && /429/.test(error.message);
+              if (rateLimited) {
+                captionBackoffUntilRef.current = Date.now() + RATE_LIMIT_PAUSE_MS;
+              }
               setCaptionStatus({
                 state: "error",
-                detail:
-                  error instanceof Error && /429/.test(error.message)
-                    ? "Captions are rate limited right now."
-                    : "Server captions failed."
+                detail: rateLimited
+                  ? "Captions are rate limited. Retrying in a minute."
+                  : "Server captions failed."
               });
             });
         }

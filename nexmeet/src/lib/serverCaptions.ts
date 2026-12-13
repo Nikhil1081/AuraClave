@@ -24,6 +24,15 @@
 const WINDOW_MS = 10_000;
 /** Below this there is no speech worth paying ten seconds for. */
 const MIN_BYTES = 2_000;
+/**
+ * How long to stop uploading after the server reports a rate limit.
+ *
+ * The free Whisper tier is capped per minute as well as per day, so a pause
+ * of about a minute is usually enough for the per-minute window to clear,
+ * and it stops a quota that has already run out from being spent on calls
+ * that can only fail.
+ */
+export const RATE_LIMIT_PAUSE_MS = 60_000;
 
 export function preferredAudioMimeType(): string | null {
   if (typeof MediaRecorder === "undefined") return null;
