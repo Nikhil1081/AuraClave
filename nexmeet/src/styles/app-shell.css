@@ -707,10 +707,15 @@
 }
 
 /* ---- Picture in picture ---- */
-/* The grid is physically moved into the PiP window, so the space it left on
-   the page is collapsed rather than left as a hole. */
-.pip-away { display: contents; }
-.pip-away > .pip-content { display: none; }
+/* On the page these two wrappers exist only so the grid has somewhere to be
+   moved from and back to. They must not take part in layout at all: the grid
+   is height:100% against the stage, and an ordinary div in between gave it an
+   auto-height parent to measure against, which collapsed it to a strip at the
+   top of an empty stage. display:contents keeps the DOM nesting and removes
+   the boxes. Inside the PiP window .pip-body overrides this with a real flex
+   container, which is what it needs to be there. */
+.pip-away,
+.pip-content { display: contents; }
 .pip-body { margin: 0; background: #0b0d14; color: #e9edf6; overflow: hidden; }
 .pip-body .pip-content { display: flex; flex-direction: column; height: 100vh; padding: 6px; gap: 6px; }
 .pip-body .auraweave-grid { flex: 1; min-height: 0; }
@@ -721,3 +726,5 @@
   background: #5a63d8; color: #fff; font-size: 12px; font-weight: 600;
 }
 .pip-return:hover { background: #6b74e8; }
+.pip-home { display: contents; }
+.pip-placeholder { display: grid; place-content: center; gap: 12px; justify-items: center; height: 100%; color: var(--ac-text-muted); }

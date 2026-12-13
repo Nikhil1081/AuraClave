@@ -980,7 +980,15 @@ export default function AuraWeaveConference({
           )}
           {/* Participant video grid */}
           {/* Home for the node that moves into the PiP window and back. */}
-          <div ref={pipHomeRef} className={pipActive ? "pip-away" : undefined}>
+          {pipActive && (
+            <div className="pip-placeholder">
+              <p>Playing in the floating window.</p>
+              <button type="button" className="ac-btn ac-btn-primary ac-btn-sm" onClick={() => void togglePip()}>
+                Bring it back
+              </button>
+            </div>
+          )}
+          <div ref={pipHomeRef} className="pip-home">
             <div ref={pipContentRef} className="pip-content">
               {pipActive && (
                 <button type="button" className="pip-return" onClick={() => void togglePip()}>
