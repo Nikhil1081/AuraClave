@@ -25,14 +25,16 @@ import {
   Smile,
   Maximize2,
   Minimize2,
-  LayoutGrid,
   PanelRight,
   Wifi,
   WifiOff,
   ChevronDown,
   ChevronUp,
   Edit2,
-  CircleSlash,
+  PowerOff,
+  Grid2x2,
+  SquareUser,
+  PictureInPicture2,
   Radio as RadioIcon,
   BarChart3
 } from "lucide-react";
@@ -50,6 +52,19 @@ import { MeetingRecorder, type RecorderParticipant } from "../lib/meetingRecorde
 import { recordingApi } from "../api/index.js";
 import { useSocketEvent } from "../hooks/useSocketEvent.js";
 import { SOCKET_EVENTS } from "../lib/socket.js";
+
+/**
+ * The toolbar showed the raw state value, so the button read "gallery" and
+ * "pip" in lower case beside Mute, Record and Chat. It also showed the same
+ * two icons for four modes, so the icon said nothing about which one you were
+ * in. Names and icons live here instead.
+ */
+const LAYOUTS = {
+  gallery: { label: "Gallery", icon: (size: number) => <Grid2x2 size={size} /> },
+  focus: { label: "Focus", icon: (size: number) => <PanelRight size={size} /> },
+  speaker: { label: "Speaker", icon: (size: number) => <SquareUser size={size} /> },
+  pip: { label: "PiP", icon: (size: number) => <PictureInPicture2 size={size} /> }
+} as const;
 
 export default function AuraWeaveConference({
   roomName,
@@ -1248,11 +1263,11 @@ export default function AuraWeaveConference({
                           : "gallery"
                   )
                 }
-                title={`Change layout (current: ${layoutMode})`}
-                aria-label={`Change layout, currently ${layoutMode}`}
+                title={`Change layout (current: ${LAYOUTS[layoutMode].label})`}
+                aria-label={`Change layout, currently ${LAYOUTS[layoutMode].label}`}
               >
-                {layoutMode === "gallery" ? <LayoutGrid size={isCompactToolbar ? 19 : 20} /> : <PanelRight size={isCompactToolbar ? 19 : 20} />}
-                <span className="btn-label">{layoutMode}</span>
+                {LAYOUTS[layoutMode].icon(isCompactToolbar ? 19 : 20)}
+                <span className="btn-label">{LAYOUTS[layoutMode].label}</span>
               </button>
 
               <LanguageSelector compact dropUp />
@@ -1355,7 +1370,7 @@ export default function AuraWeaveConference({
                   title="End the meeting for everyone"
                   aria-label="End meeting for everyone"
                 >
-                  <CircleSlash size={isCompactToolbar ? 19 : 20} />
+                  <PowerOff size={isCompactToolbar ? 19 : 20} />
                   <span className="btn-label">End</span>
                 </button>
               )}
