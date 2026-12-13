@@ -793,3 +793,4 @@
   border-radius: 6px; padding: 2px 8px; font-size: 11px; cursor: pointer;
 }
 .caption-consent button:hover { background: rgba(255,255,255,.14); }
+.caption-fault { margin: 0 0 6px; font-size: 11px; color: #ffb4a6; }

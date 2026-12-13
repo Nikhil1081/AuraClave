@@ -264,6 +264,18 @@ export default function AuraWeaveConference({
    * into text, so there has to be a way to say no.
    */
   const [captionsOptOut, setCaptionsOptOut] = useState(false);
+  /**
+   * What the local recogniser is actually doing.
+   *
+   * It used to fail in silence: onerror handled permission and dropped
+   * everything else on the floor, so a network or audio-capture failure
+   * stopped captions dead while the interface carried on claiming to listen.
+   * Nobody in the room could tell the difference between "nobody is talking"
+   * and "this has been broken for ten minutes".
+   */
+  const [captionStatus, setCaptionStatus] = useState<
+    { state: "idle" | "listening" | "unsupported" | "error"; detail?: string }
+  >({ state: "idle" });
   /** Keeps speaker view steady through the pauses between sentences. */
   const lastSpeakerRef = useRef<string | null>(null);
   /**
@@ -382,6 +394,7 @@ export default function AuraWeaveConference({
         } catch {}
         recognitionRef.current = null;
       }
+      setCaptionStatus({ state: "idle" });
       return;
     }
 
@@ -389,7 +402,13 @@ export default function AuraWeaveConference({
       (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
 
     if (!SpeechRecognition) {
-      setModerationError("Live captions require Chrome, Edge, or Safari with Speech Recognition support.");
+      // Firefox has no Web Speech API, and some Chromium builds ship with it
+      // disabled. Say so here rather than looking broken: the people in the
+      // room need to know their speech is not being captioned.
+      setCaptionStatus({
+        state: "unsupported",
+        detail: "This browser cannot caption speech. Chrome, Edge or Safari can."
+      });
       setCaptionsEnabled(false);
       return;
     }
@@ -481,26 +500,62 @@ export default function AuraWeaveConference({
       }
     };
 
+    // Chrome's recogniser sends audio to a Google service, so "network" is a
+    // normal failure on a poor connection and must not be fatal — but it must
+    // not be invisible either.
+    const REASONS: Record<string, string> = {
+      "not-allowed": "Microphone permission is needed for captions.",
+      "service-not-allowed": "This browser blocked the speech service.",
+      network: "Captions lost their connection to the speech service.",
+      "audio-capture": "No microphone available for captions.",
+      "language-not-supported": "Captions are not available in this language."
+    };
+
+    let retryDelay = 400;
+
     recognition.onerror = (event: any) => {
       if (isCancelled) return;
-      if (event?.error === "not-allowed" || event?.error === "service-not-allowed") {
-        setModerationError("Microphone permission is required for live captions.");
+      const code = String(event?.error ?? "unknown");
+
+      // Routine and self-correcting: the recogniser simply heard nothing, or
+      // we stopped it ourselves. Reporting these as faults would cry wolf.
+      if (code === "no-speech" || code === "aborted") return;
+
+      if (code === "not-allowed" || code === "service-not-allowed") {
+        setCaptionStatus({ state: "error", detail: REASONS[code] });
         setCaptionsEnabled(false);
+        return;
       }
+
+      setCaptionStatus({ state: "error", detail: REASONS[code] ?? `Captions stopped (${code}).` });
+      // Back off rather than hammering a service that is already failing.
+      retryDelay = Math.min(retryDelay * 2, 10_000);
     };
 
     recognition.onend = () => {
-      if (!isCancelled && shouldTranscribe && isStageMember) {
+      if (isCancelled || !shouldTranscribe || !isStageMember) return;
+      window.setTimeout(() => {
+        if (isCancelled) return;
         try {
           recognition.start();
-        } catch {}
-      }
+          setCaptionStatus({ state: "listening" });
+          retryDelay = 400;
+        } catch {
+          // Already running, or refused. The next onend will try again.
+        }
+      }, retryDelay);
     };
 
     try {
       recognition.start();
       recognitionRef.current = recognition;
-    } catch {}
+      setCaptionStatus({ state: "listening" });
+    } catch (error) {
+      setCaptionStatus({
+        state: "error",
+        detail: error instanceof Error ? error.message : "Captions could not start."
+      });
+    }
 
     return () => {
       isCancelled = true;
@@ -1375,9 +1430,19 @@ export default function AuraWeaveConference({
                 </p>
               )}
 
+              {(captionStatus.state === "error" || captionStatus.state === "unsupported") && (
+                <p className="caption-fault">{captionStatus.detail}</p>
+              )}
+
               {captionLines.length === 0 && !interimCaption ? (
                 <p className="caption-idle">
-                  {isAudioMuted ? "Unmute to caption your speech" : "Listening…"}
+                  {captionStatus.state === "listening"
+                    ? isAudioMuted
+                      ? "Unmute to caption your speech"
+                      : "Listening…"
+                    : captionStatus.state === "idle"
+                      ? "Waiting for someone to speak"
+                      : "Captions are not running"}
                 </p>
               ) : (
                 <div className="caption-lines">
