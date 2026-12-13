@@ -254,7 +254,7 @@ export default function AuraWeaveConference({
    * Read inside the recogniser callback. A ref rather than a dependency so
    * muting does not tear down and rebuild the recogniser mid-sentence.
    */
-  const captionGateRef = useRef({ muted: false, speaking: false });
+  const captionGateRef = useRef({ muted: false, speaking: false, lastSpokeAt: 0 });
   /** Keeps speaker view steady through the pauses between sentences. */
   const lastSpeakerRef = useRef<string | null>(null);
   /**
@@ -400,7 +400,30 @@ export default function AuraWeaveConference({
       //
       // So defer to LiveKit's voice-activity detection on the published
       // track: if it does not think we are speaking, this audio is not ours.
-      if (captionGateRef.current.muted || !captionGateRef.current.speaking) return;
+      if (captionGateRef.current.muted) return;
+
+      // Trailing window, not an instantaneous check.
+      //
+      // The first version demanded that LiveKit think we were speaking at the
+      // moment the result arrived, and that silently broke captions for
+      // everyone. A final transcript is emitted *after* you stop talking —
+      // that is what makes it final — by which point voice-activity detection
+      // has already gone quiet. Finals are the only thing broadcast, so every
+      // remote participant saw nothing at all. Interim results survived,
+      // which is why your own captions still looked fine locally.
+      //
+      // Two and a half seconds keeps what the check was for: it still rejects
+      // audio while muted, and still rejects the other person's voice coming
+      // back through your microphone when you have not spoken at all.
+      const gate = captionGateRef.current;
+      // lastSpokeAt still zero means voice-activity detection has never once
+      // reported us, which happens where the server or the browser does not
+      // provide it. Falling back to "unmuted is enough" there restores the
+      // older, cruder behaviour. That is worse than the gate, but silence is
+      // worse than both, and a feature must not depend on a signal that may
+      // never arrive.
+      const vadSeen = gate.lastSpokeAt > 0;
+      if (vadSeen && !gate.speaking && Date.now() - gate.lastSpokeAt > 2500) return;
       let interim = "";
       let final = "";
 
@@ -771,7 +794,13 @@ export default function AuraWeaveConference({
   const myInitial = (myName.trim() || "U")[0].toUpperCase();
 
   useEffect(() => {
-    captionGateRef.current = { muted: isAudioMuted, speaking: isLocalSpeaking };
+    captionGateRef.current.muted = isAudioMuted;
+    if (isLocalSpeaking) {
+      captionGateRef.current.speaking = true;
+      captionGateRef.current.lastSpokeAt = Date.now();
+    } else {
+      captionGateRef.current.speaking = false;
+    }
   }, [isAudioMuted, isLocalSpeaking]);
 
   /**
