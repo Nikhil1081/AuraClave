@@ -48,3 +48,11 @@ export const aiLimiter = build({ windowMs: 60 * 60_000, limit: env.limits.aiRequ
 export const uploadLimiter = build({ windowMs: 60_000, limit: 30 });
 
 export const writeLimiter = build({ windowMs: 60_000, limit: 120 });
+
+/**
+ * Caption translation runs while someone is speaking, so the hourly AI limit
+ * would cut subtitles off mid-lesson. Per minute instead, generous enough for
+ * continuous speech and still a ceiling: a client stuck in a loop cannot
+ * spend the whole Groq allowance on one meeting.
+ */
+export const captionLimiter = build({ windowMs: 60_000, limit: 150 });

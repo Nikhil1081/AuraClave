@@ -2,25 +2,9 @@ import { Router } from "express";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { requireAuth } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
-import { writeLimiter } from "../middleware/rateLimit.js";
+import { writeLimiter, captionLimiter } from "../middleware/rateLimit.js";
 import { idParam } from "../validators/common.validator.js";
-import {
-  admissionDecisionSchema,
-  createInstantMeetingSchema,
-  joinTokenSchema,
-  meetingListQuery,
-  moderationSchema,
-  rsvpSchema,
-  scheduleMeetingSchema,
-  answerQuestionSchema,
-  askQuestionSchema,
-  createPollSchema,
-  registerRecordingSchema,
-  streamingSchema,
-  updateMeetingSchema,
-  voteSchema,
-  watchSchema
-} from "../validators/meeting.validator.js";
+import { admissionDecisionSchema, createInstantMeetingSchema, joinTokenSchema, meetingListQuery, moderationSchema, rsvpSchema, scheduleMeetingSchema, answerQuestionSchema, askQuestionSchema, createPollSchema, registerRecordingSchema, streamingSchema, updateMeetingSchema, voteSchema, watchSchema, translateCaptionSchema } from "../validators/meeting.validator.js";
 import * as controller from "../controllers/meeting.controller.js";
 import * as engagement from "../controllers/engagement.controller.js";
 
@@ -143,6 +127,16 @@ router.get(
   validate({ params: idParam("meetingId") }),
   asyncHandler(controller.listRecordings)
 );
+// Captions are translated per viewer, so this is called while someone talks.
+// Rate limited for that reason: it reaches a model, and a stuck client must
+// not be able to spend the whole Groq allowance on one meeting.
+router.post(
+  "/:meetingId/captions/translate",
+  captionLimiter,
+  validate({ params: idParam("meetingId"), body: translateCaptionSchema }),
+  asyncHandler(controller.translateCaptionLine)
+);
+
 router.post(
   "/:meetingId/recordings/signature",
   writeLimiter,

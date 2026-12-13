@@ -980,3 +980,13 @@ export const mfaApi = {
     return adoptSession(session) as Session & { backupCodesRemaining?: number };
   }
 };
+
+
+export const captionApi = {
+  translate(meetingId: string, text: string, from: string, to: string) {
+    return requestData<{ text: string; translated: boolean; cached: boolean }>(
+      `/meetings/${meetingId}/captions/translate`,
+      { method: "POST", body: { text, from, to } }
+    );
+  }
+};

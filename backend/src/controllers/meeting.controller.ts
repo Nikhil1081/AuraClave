@@ -10,15 +10,12 @@ import { Workspace } from "../models/Workspace.js";
 import { currentUser } from "../middleware/auth.js";
 import { env } from "../config/env.js";
 import { ApiError } from "../utils/apiError.js";
+import { translateCaption } from "../services/translate.service.js";
 import { created, ok } from "../utils/respond.js";
 import { pageMeta, parsePagination } from "../utils/pagination.js";
 import { createSecretToken } from "../utils/tokens.js";
 import { assertWorkspaceMember } from "../middleware/workspace.js";
-import {
-  canAccessMeeting,
-  listWorkspaceIdsForUser,
-  requireMeetingHost
-} from "../services/access.service.js";
+import { canAccessMeeting, listWorkspaceIdsForUser, requireMeetingHost } from "../services/access.service.js";
 import {
   createMeetingToken,
   isLiveKitConfigured,
@@ -977,4 +974,25 @@ export async function deleteRecording(req: Request, res: Response) {
     req
   );
   return ok(res, { deleted: true });
+}
+
+/**
+ * Translates one caption line for the caller.
+ *
+ * Deliberately per-viewer rather than translated once at the sender: in a
+ * class the teacher speaks Telugu and the room reads Telugu, English and
+ * Hindi between them. Translating at the source would mean sending every
+ * language to everyone; translating here means each person pays only for the
+ * one they actually read, and the cache collapses the overlap.
+ */
+export async function translateCaptionLine(req: Request, res: Response) {
+  const user = currentUser(req);
+  const { meetingId } = req.params as { meetingId: string };
+  // Access check, not decoration: this is an authenticated model call, and
+  // the meeting is the thing that entitles you to make it.
+  await canAccessMeeting(meetingId, user._id);
+
+  const { text, from, to } = req.body as { text: string; from: string; to: string };
+  const result = await translateCaption(text, from, to);
+  return ok(res, result);
 }

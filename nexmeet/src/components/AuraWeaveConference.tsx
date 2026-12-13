@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   Mic,
@@ -45,6 +45,7 @@ import LanguageSelector from "./LanguageSelector";
 import { useAuraWeave, type AuraWeavePeer } from "../lib/auraweave";
 import { useAuth } from "../contexts/AuthContext";
 import { EmojiPicker } from "./meeting/EmojiPicker";
+import { captionApi } from "../api/index";
 import { closeAnyPip, openDocumentPip, openVideoPip, pipSupport } from "../lib/pictureInPicture";
 import { useLanguage } from "../contexts/LanguageContext";
 import { aiApi, meetingApi } from "../api/index.js";
@@ -61,6 +62,21 @@ import { SOCKET_EVENTS } from "../lib/socket.js";
  * two icons for four modes, so the icon said nothing about which one you were
  * in. Names and icons live here instead.
  */
+/** Languages a viewer can read captions in, whatever is being spoken. */
+const CAPTION_LANGUAGES = [
+  { code: "en", label: "English" },
+  { code: "hi", label: "हिन्दी" },
+  { code: "te", label: "తెలుగు" },
+  { code: "ta", label: "தமிழ்" },
+  { code: "kn", label: "ಕನ್ನಡ" },
+  { code: "ml", label: "മലയാളം" },
+  { code: "mr", label: "मराठी" },
+  { code: "bn", label: "বাংলা" },
+  { code: "gu", label: "ગુજરાતી" },
+  { code: "pa", label: "ਪੰਜਾਬੀ" },
+  { code: "or", label: "ଓଡ଼ିଆ" }
+];
+
 const LAYOUTS = {
   gallery: { label: "Gallery", icon: (size: number) => <Grid2x2 size={size} /> },
   focus: { label: "Focus", icon: (size: number) => <PanelRight size={size} /> },
@@ -253,12 +269,44 @@ export default function AuraWeaveConference({
   const pipHandleRef = useRef<{ close(): void } | null>(null);
   const [pipActive, setPipActive] = useState(false);
 
-  // Setup broadcasted captions listener
+  /**
+   * Captions as a rolling stack rather than one line that is replaced.
+   *
+   * A single pill meant a fast speaker's first sentence vanished before it
+   * could be read, and a late glance showed nothing at all. Three lines, the
+   * newest at the bottom, is what Meet and Teams settled on and it is the
+   * right shape: enough to catch up, not enough to cover the video.
+   *
+   * Interim text from the local recogniser is kept in its own slot and
+   * replaced in place as it firms up, so words settle instead of the line
+   * flickering between guesses.
+   */
+  const [captionLines, setCaptionLines] = useState<
+    { id: string; speaker: string; text: string; translated: boolean }[]
+  >([]);
+  const [interimCaption, setInterimCaption] = useState("");
+  /** The language this viewer reads, independent of what anyone speaks. */
+  const [captionLanguage, setCaptionLanguage] = useState<string>(language);
+  const captionLanguageRef = useRef(captionLanguage);
+  captionLanguageRef.current = captionLanguage;
+
+  const pushCaptionLine = useCallback(
+    (speaker: string, text: string, translated: boolean) => {
+      setCaptionLines((previous) => {
+        const next = [
+          ...previous,
+          { id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, speaker, text, translated }
+        ];
+        // Three on screen. Older lines live on in the transcript.
+        return next.slice(-3);
+      });
+    },
+    []
+  );
+
   useEffect(() => {
-    setOnCaptionReceived((speaker, text) => {
-      setCurrentCaption({ speaker, text });
-      if (captionTimeoutRef.current) clearTimeout(captionTimeoutRef.current);
-      captionTimeoutRef.current = setTimeout(() => setCurrentCaption(null), 4000);
+    setOnCaptionReceived((speaker, text, lang) => {
+      const target = captionLanguageRef.current;
 
       setTranscript((prev) => [
         ...prev,
@@ -268,8 +316,46 @@ export default function AuraWeaveConference({
           time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
         }
       ]);
+
+      // Same language: show it immediately. Translating here would add a
+      // round trip and a model call to produce the words we already have.
+      if (!lang || lang === target) {
+        pushCaptionLine(speaker, text, false);
+        return;
+      }
+
+      // Show the original at once so subtitles never stall waiting on a
+      // network call, then replace it in place when the translation lands.
+      const placeholderId = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      setCaptionLines((previous) =>
+        [...previous, { id: placeholderId, speaker, text, translated: false }].slice(-3)
+      );
+
+      void captionApi
+        .translate(meetingId, text, lang, target)
+        .then((result) => {
+          if (!result.translated) return;
+          setCaptionLines((previous) =>
+            previous.map((line) =>
+              line.id === placeholderId ? { ...line, text: result.text, translated: true } : line
+            )
+          );
+        })
+        .catch(() => {
+          // Rate limited, offline, or Groq down. The original is already on
+          // screen, which is the right outcome: a caption you can half read
+          // beats no caption.
+        });
     });
-  }, []);
+  }, [meetingId, pushCaptionLine, setOnCaptionReceived]);
+
+  useEffect(() => {
+    // Lines age out together; a stale caption under a silent speaker is worse
+    // than an empty strip.
+    if (captionLines.length === 0) return;
+    const timer = window.setTimeout(() => setCaptionLines([]), 7000);
+    return () => window.clearTimeout(timer);
+  }, [captionLines]);
 
   // Web Speech Recognition for meeting participants
   useEffect(() => {
@@ -330,13 +416,21 @@ export default function AuraWeaveConference({
       if (!text) return;
 
       const speakerName = user?.fullName || user?.email || "Speaker";
-      setCurrentCaption({ speaker: speakerName, text });
 
-      if (captionTimeoutRef.current) clearTimeout(captionTimeoutRef.current);
-      captionTimeoutRef.current = setTimeout(() => setCurrentCaption(null), 4000);
+      // Interim text sits in its own slot and is overwritten as the recogniser
+      // changes its mind, so the line settles instead of flickering between
+      // guesses. It is never broadcast: half-formed words are noise to
+      // everyone else, and sending them would multiply the data traffic.
+      if (!final.trim()) {
+        setInterimCaption(interim.trim());
+        return;
+      }
+
+      setInterimCaption("");
 
       if (final.trim()) {
-        broadcastCaption(speakerName, final.trim());
+        pushCaptionLine(speakerName, final.trim(), false);
+        broadcastCaption(speakerName, final.trim(), currentSpeechCode.split("-")[0]);
         setTranscript((prev) => [
           ...prev,
           {
@@ -1189,20 +1283,50 @@ export default function AuraWeaveConference({
             </div>
           </div>
 
-          {/* Live Closed Captions */}
+          {/* Live captions: a rolling stack, newest at the bottom. */}
           {captionsEnabled && (
-            <div className="live-caption-pill" aria-live="polite">
-              {currentCaption ? (
-                <>
-                  <span className="caption-speaker">{currentCaption.speaker}:</span>
-                  <span className="caption-text">{currentCaption.text}</span>
-                </>
+            <div className="caption-stack" aria-live="polite" aria-atomic="false">
+              <div className="caption-stack-head">
+                <span className="caption-stack-label">Captions</span>
+                <select
+                  className="caption-lang"
+                  value={captionLanguage}
+                  onChange={(event) => setCaptionLanguage(event.target.value)}
+                  aria-label="Caption language"
+                  title="Read captions in this language, whatever is spoken"
+                >
+                  {CAPTION_LANGUAGES.map((entry) => (
+                    <option key={entry.code} value={entry.code}>
+                      {entry.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {captionLines.length === 0 && !interimCaption ? (
+                <p className="caption-idle">
+                  {isAudioMuted ? "Unmute to caption your speech" : "Listening…"}
+                </p>
               ) : (
-                <span className="caption-text opacity-75">
-                  {isAudioMuted
-                    ? `Captions on (${language.toUpperCase()}) — unmute mic to speak`
-                    : `Listening for speech (${language.toUpperCase()})…`}
-                </span>
+                <div className="caption-lines">
+                  {captionLines.map((line) => (
+                    <p key={line.id} className="caption-line">
+                      <span className="caption-speaker">{line.speaker}</span>
+                      <span className="caption-text">{line.text}</span>
+                      {line.translated && (
+                        <span className="caption-translated" title="Translated for you">
+                          translated
+                        </span>
+                      )}
+                    </p>
+                  ))}
+                  {interimCaption && (
+                    <p className="caption-line is-interim">
+                      <span className="caption-speaker">You</span>
+                      <span className="caption-text">{interimCaption}</span>
+                    </p>
+                  )}
+                </div>
               )}
             </div>
           )}

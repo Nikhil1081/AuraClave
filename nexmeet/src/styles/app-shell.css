@@ -739,3 +739,48 @@
 /* Never taller than the space it has. */
 .emoji-picker { max-height: min(380px, calc(100vh - 96px)); display: flex; flex-direction: column; }
 .emoji-scroll { flex: 1; min-height: 0; }
+
+/* ---- Live captions ---- */
+/* A rolling stack, newest at the bottom, the way Meet and Teams do it. The
+   single replaced line it grew out of meant a fast speaker's first sentence
+   was gone before anyone could read it. */
+.caption-stack {
+  position: absolute; left: 50%; transform: translateX(-50%); bottom: 18px;
+  width: min(760px, calc(100% - 48px)); z-index: 25;
+  background: rgba(8, 11, 18, .86); backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, .09); border-radius: 14px;
+  padding: 10px 14px 12px; pointer-events: auto;
+}
+.caption-stack-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.caption-stack-label { font-size: 10px; letter-spacing: .09em; text-transform: uppercase; color: #8b94a8; }
+.caption-lang {
+  background: rgba(255, 255, 255, .06); color: #d7deee; border: 1px solid rgba(255, 255, 255, .12);
+  border-radius: 7px; padding: 3px 7px; font-size: 11px; cursor: pointer;
+}
+.caption-lang:focus-visible { outline: 2px solid #7c8dff; outline-offset: 1px; }
+
+.caption-lines { display: flex; flex-direction: column; gap: 3px; }
+.caption-line {
+  margin: 0; font-size: 16px; line-height: 1.45; color: #f2f5fb;
+  animation: caption-in 180ms ease-out both;
+}
+/* Older lines recede, so the eye lands on the newest without it jumping. */
+.caption-line:first-child:not(:last-child) { opacity: .45; font-size: 14px; }
+.caption-line:nth-child(2):not(:last-child) { opacity: .72; font-size: 15px; }
+.caption-line.is-interim { opacity: .6; font-style: italic; }
+@keyframes caption-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+
+.caption-speaker { color: #8ba8ff; font-weight: 600; margin-right: 7px; }
+.caption-text { color: inherit; }
+.caption-translated {
+  margin-left: 8px; padding: 1px 6px; border-radius: 5px; font-size: 9px; letter-spacing: .05em;
+  text-transform: uppercase; background: rgba(124, 141, 255, .18); color: #a8bcff; vertical-align: 2px;
+}
+.caption-idle { margin: 0; font-size: 13px; color: #78819a; }
+
+@media (max-width: 700px) {
+  .caption-stack { width: calc(100% - 20px); bottom: 10px; padding: 8px 10px 10px; }
+  .caption-line { font-size: 14px; }
+  .caption-line:first-child:not(:last-child) { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .caption-line { animation: none; } }

@@ -134,3 +134,12 @@ export const registerRecordingSchema = z.object({
   durationSeconds: z.number().min(0).optional(),
   format: z.string().max(20).optional()
 });
+
+/** One line of live caption, to be shown to a viewer in their own language. */
+export const translateCaptionSchema = z.object({
+  // Matches the service cap. A caption line is a sentence; anything longer is
+  // not a caption, and should not reach a paid model.
+  text: z.string().trim().min(1).max(400),
+  from: z.string().trim().min(2).max(8),
+  to: z.string().trim().min(2).max(8)
+});

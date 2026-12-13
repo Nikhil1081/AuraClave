@@ -137,7 +137,9 @@ export function useAuraWeave({
     { id: string; emoji: string; name: string; peerId: string }[]
   >([]);
   const [networkLevel, setNetworkLevel] = useState<'good' | 'fair' | 'poor'>('good');
-  const onCaptionReceivedRef = useRef<((speaker: string, text: string) => void) | null>(null);
+  const onCaptionReceivedRef = useRef<
+    ((speaker: string, text: string, lang: string) => void) | null
+  >(null);
   const localStreamRef = useRef<MediaStream>(new MediaStream());
   const incomingChunksRef = useRef(new Map<string, {chunks: string[]; total: number}>());
   const peerStreamsRef = useRef<Map<string, MediaStream>>(new Map());
@@ -260,7 +262,11 @@ export function useAuraWeave({
         // from the packet itself. A participant must not be able to put words
         // in someone else's mouth by typing their name into the payload.
         const senderName = participant?.name || participant?.identity || "Participant";
-        onCaptionReceivedRef.current?.(senderName.slice(0, 120), message.text);
+        onCaptionReceivedRef.current?.(
+          senderName.slice(0, 120),
+          message.text,
+          typeof message.lang === "string" ? message.lang.slice(0, 8) : "en"
+        );
       } else if (message.type === "hand") {
         const handUser: HandRaisedUser = {
           peerId: participant?.identity || "",
@@ -483,9 +489,13 @@ export function useAuraWeave({
   );
 
   const broadcastCaption = useCallback(
-    async (speaker: string, text: string) => {
+    // The language the line was spoken in travels with it. Without it a
+    // receiver cannot tell whether it needs translating, and translating a
+    // line that is already in your language is both a wasted model call and
+    // a way to make good text worse.
+    async (speaker: string, text: string, lang: string) => {
       await room.localParticipant.publishData(
-        new TextEncoder().encode(JSON.stringify({ type: "caption", speaker, text })),
+        new TextEncoder().encode(JSON.stringify({ type: "caption", speaker, text, lang })),
         { reliable: true }
       );
     },
@@ -557,7 +567,7 @@ export function useAuraWeave({
     demoteToAudience: () => {},
     broadcastCaption,
     networkLevel,
-    setOnCaptionReceived: (fn: (speaker: string, text: string) => void) => {
+    setOnCaptionReceived: (fn: (speaker: string, text: string, lang: string) => void) => {
       onCaptionReceivedRef.current = fn;
     }
   };
