@@ -46,6 +46,7 @@ import { useAuraWeave, type AuraWeavePeer } from "../lib/auraweave";
 import { useAuth } from "../contexts/AuthContext";
 import { EmojiPicker } from "./meeting/EmojiPicker";
 import { captionApi } from "../api/index";
+import { canRecordAudio, startServerCaptions } from "../lib/serverCaptions";
 import { closeAnyPip, openDocumentPip, openVideoPip, pipSupport } from "../lib/pictureInPicture";
 import { useLanguage } from "../contexts/LanguageContext";
 import { aiApi, meetingApi } from "../api/index.js";
@@ -401,16 +402,61 @@ export default function AuraWeaveConference({
     const SpeechRecognition =
       (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
 
+    // No Web Speech API: fall back to sending audio windows to the server.
+    // This is what makes captions work in Firefox, in Brave, and anywhere
+    // else the browser will not do it.
     if (!SpeechRecognition) {
-      // Firefox has no Web Speech API, and some Chromium builds ship with it
-      // disabled. Say so here rather than looking broken: the people in the
-      // room need to know their speech is not being captioned.
-      setCaptionStatus({
-        state: "unsupported",
-        detail: "This browser cannot caption speech. Chrome, Edge or Safari can."
+      if (!canRecordAudio() || !localStream) {
+        setCaptionStatus({
+          state: "unsupported",
+          detail: "This browser cannot caption speech."
+        });
+        return;
+      }
+
+      setCaptionStatus({ state: "listening", detail: "Captioning on the server" });
+      const speakerName = user?.fullName || user?.email || "Speaker";
+      const sourceLang = currentSpeechCode.split("-")[0];
+
+      const session = startServerCaptions({
+        stream: localStream,
+        // Only windows we actually spoke through are uploaded. Silence costs
+        // the same as speech, and a lesson is mostly one person talking.
+        wasSpeaking: () => {
+          const gate = captionGateRef.current;
+          if (gate.muted) return false;
+          return gate.speaking || Date.now() - gate.lastSpokeAt < 11_000;
+        },
+        onWindow: (audio, mimeType) => {
+          void captionApi
+            .transcribe(meetingId, audio, mimeType, sourceLang)
+            .then((result) => {
+              const text = result.text.trim();
+              if (!text) return;
+              pushCaptionLine(speakerName, text, false);
+              void broadcastCaption(speakerName, text, sourceLang);
+            })
+            .catch((error: unknown) => {
+              setCaptionStatus({
+                state: "error",
+                detail:
+                  error instanceof Error && /429/.test(error.message)
+                    ? "Captions are rate limited right now."
+                    : "Server captions failed."
+              });
+            });
+        }
       });
-      setCaptionsEnabled(false);
-      return;
+
+      if (!session) {
+        setCaptionStatus({ state: "unsupported", detail: "This browser cannot caption speech." });
+        return;
+      }
+
+      return () => {
+        session.stop();
+        setCaptionStatus({ state: "idle" });
+      };
     }
 
     let isCancelled = false;
@@ -577,7 +623,11 @@ export default function AuraWeaveConference({
     isStageMember,
     user,
     broadcastCaption,
-    pushCaptionLine
+    pushCaptionLine,
+    // The fallback records from this stream, so it has to restart if the
+    // microphone track is replaced.
+    localStream,
+    meetingId
   ]);
 
   // Zero-Prompt Recording

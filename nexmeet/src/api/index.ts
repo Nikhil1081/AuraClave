@@ -1,4 +1,4 @@
-import { request, requestData, tokens, type ApiResult } from "./client.js";
+import { apiBaseUrl, request, requestData, tokens, type ApiResult } from "./client.js";
 import type {
   AiStatus,
   AssistantAnswer,
@@ -983,6 +983,26 @@ export const mfaApi = {
 
 
 export const captionApi = {
+  /**
+   * Raw audio body rather than multipart or base64: base64 would add a third
+   * to every chunk, and this is the only place in the app that posts binary.
+   */
+  async transcribe(meetingId: string, audio: Blob, mimeType: string, lang: string) {
+    const response = await fetch(
+      `${apiBaseUrl()}/api/v1/meetings/${meetingId}/captions/transcribe?lang=${encodeURIComponent(lang)}`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": mimeType,
+          ...(tokens.access() ? { Authorization: `Bearer ${tokens.access()}` } : {})
+        },
+        body: audio
+      }
+    );
+    if (!response.ok) throw new Error(`Transcription failed (${response.status})`);
+    const body = (await response.json()) as { data?: { text: string; language: string } };
+    return body.data ?? { text: "", language: lang };
+  },
   translate(meetingId: string, text: string, from: string, to: string) {
     return requestData<{ text: string; translated: boolean; cached: boolean }>(
       `/meetings/${meetingId}/captions/translate`,

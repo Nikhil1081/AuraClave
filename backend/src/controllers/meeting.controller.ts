@@ -11,6 +11,7 @@ import { currentUser } from "../middleware/auth.js";
 import { env } from "../config/env.js";
 import { ApiError } from "../utils/apiError.js";
 import { translateCaption } from "../services/translate.service.js";
+import { transcribeChunk } from "../services/transcribe.service.js";
 import { created, ok } from "../utils/respond.js";
 import { pageMeta, parsePagination } from "../utils/pagination.js";
 import { createSecretToken } from "../utils/tokens.js";
@@ -994,5 +995,29 @@ export async function translateCaptionLine(req: Request, res: Response) {
 
   const { text, from, to } = req.body as { text: string; from: string; to: string };
   const result = await translateCaption(text, from, to);
+  return ok(res, result);
+}
+
+/**
+ * Transcribes one chunk of a participant's own microphone audio.
+ *
+ * The body is the raw audio, not JSON or multipart: base64 would inflate
+ * every chunk by a third for nothing, and a multipart parser is a dependency
+ * this needs no other part of the app to carry.
+ */
+export async function transcribeCaptionChunk(req: Request, res: Response) {
+  const user = currentUser(req);
+  const { meetingId } = req.params as { meetingId: string };
+  await canAccessMeeting(meetingId, user._id);
+
+  const audio = req.body as Buffer;
+  if (!Buffer.isBuffer(audio) || audio.byteLength === 0) {
+    throw ApiError.badRequest("No audio received.");
+  }
+
+  const mimeType = String(req.headers["content-type"] ?? "audio/webm").split(";")[0];
+  const hint = typeof req.query.lang === "string" ? req.query.lang.slice(0, 8) : undefined;
+
+  const result = await transcribeChunk(audio, mimeType, hint);
   return ok(res, result);
 }

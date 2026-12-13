@@ -1,3 +1,4 @@
+import express from "express";
 import { Router } from "express";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { requireAuth } from "../middleware/auth.js";
@@ -130,6 +131,17 @@ router.get(
 // Captions are translated per viewer, so this is called while someone talks.
 // Rate limited for that reason: it reaches a model, and a stuck client must
 // not be able to spend the whole Groq allowance on one meeting.
+// Raw audio in, text out. express.raw rather than multipart: no new
+// dependency, and no base64 inflating every chunk by a third. The limit is
+// generous for ten seconds of opus and still a wall against a bad client.
+router.post(
+  "/:meetingId/captions/transcribe",
+  captionLimiter,
+  express.raw({ type: ["audio/*", "video/webm"], limit: "8mb" }),
+  validate({ params: idParam("meetingId") }),
+  asyncHandler(controller.transcribeCaptionChunk)
+);
+
 router.post(
   "/:meetingId/captions/translate",
   captionLimiter,
