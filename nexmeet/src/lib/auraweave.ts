@@ -63,6 +63,13 @@ const SCREEN_SHARE_OPTIONS: ScreenShareCaptureOptions = {
   systemAudio: "include"
 };
 
+function deviceMessage(device: "microphone" | "camera", err: unknown): string {
+  const name = err instanceof Error ? err.name : "";
+  if (name === "NotAllowedError") return `Your ${device} is blocked. Allow it in your browser's site settings.`;
+  if (name === "NotFoundError") return `No ${device} was found.`;
+  return `Your ${device} could not start. Another app may be using it.`;
+}
+
 function participantPeerId(participant: Participant): string {
   return participant.identity;
 }
@@ -409,7 +416,14 @@ export function useAuraWeave({
           await room.disconnect();
           return;
         }
-        await room.localParticipant.setMicrophoneEnabled(true);
+        // A blocked or missing microphone must not keep anyone out: they can
+        // still watch, chat and share their screen.
+        try {
+          await room.localParticipant.setMicrophoneEnabled(true);
+        } catch (micError) {
+          setError(deviceMessage("microphone", micError));
+        }
+        if (!active) return;
         syncLocal();
         syncPeers();
         setConnected(true);
@@ -476,12 +490,22 @@ export function useAuraWeave({
   }, [room, roomName, user?.id, isHost, refreshParticipant, syncLocal, syncPeers]);
 
   const toggleAudio = useCallback(async () => {
-    await room.localParticipant.setMicrophoneEnabled(!room.localParticipant.isMicrophoneEnabled);
+    try {
+      await room.localParticipant.setMicrophoneEnabled(!room.localParticipant.isMicrophoneEnabled);
+      setError("");
+    } catch (err) {
+      setError(deviceMessage("microphone", err));
+    }
     syncLocal();
   }, [room, syncLocal]);
 
   const toggleVideo = useCallback(async () => {
-    await room.localParticipant.setCameraEnabled(!room.localParticipant.isCameraEnabled);
+    try {
+      await room.localParticipant.setCameraEnabled(!room.localParticipant.isCameraEnabled);
+      setError("");
+    } catch (err) {
+      setError(deviceMessage("camera", err));
+    }
     syncLocal();
   }, [room, syncLocal]);
 

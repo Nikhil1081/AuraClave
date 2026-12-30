@@ -1059,9 +1059,11 @@ export default function AuraWeaveConference({
   /**
    * Speaker view showed every tile in a single grid cell, so they stacked on
    * top of each other. It needs an actual subject: whoever is talking, else
-   * whoever was last talking, else the first other person in the room.
+   * whoever was last talking, else the first other person in the room. A shared
+   * screen comes before all of them, or it vanished when anyone else spoke.
    */
   const spotlitPeer =
+    screenSharePeer ??
     remotePeers.find((peer) => peer.isSpeaking) ??
     remotePeers.find((peer) => peer.peerId === lastSpeakerRef.current) ??
     remotePeers[0];
