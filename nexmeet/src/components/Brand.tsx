@@ -9,7 +9,7 @@ export default function Brand({
     <div className={`brand ${small ? "brand-small" : ""}`}>
       <span className="brand-mark-wrap">
         <img
-          src="/assets/app-icon-clean.png"
+          src="/assets/app-icon-clean.png?v=2"
           alt="AuraClave Logo"
           className="brand-logo-img"
         />

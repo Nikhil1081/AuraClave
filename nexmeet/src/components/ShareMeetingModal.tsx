@@ -52,7 +52,7 @@ export default function ShareMeetingModal({ isOpen, onClose, roomName }: ShareMe
       <div className="profile-modal share-modal" onClick={(e) => e.stopPropagation()}>
         <div className="profile-modal-header">
           <div className="flex items-center gap-2">
-            <Share2 size={18} className="text-violet-400" />
+            <Share2 size={18} className="text-brand" />
             <h3>Share Meeting</h3>
           </div>
           <button className="icon-close" onClick={onClose} aria-label="Close">
@@ -98,7 +98,7 @@ export default function ShareMeetingModal({ isOpen, onClose, roomName }: ShareMe
               className="quick-share-btn"
               onClick={() => copyToClipboard(inviteMessage, "invite")}
             >
-              {copiedInvite ? <Check size={16} color="#22c55e" /> : <Copy size={16} />}
+              {copiedInvite ? <Check size={16} style={{ color: "rgb(var(--rgb-leaf-400))" }} /> : <Copy size={16} />}
               <span>{copiedInvite ? "Invite Copied!" : "Copy Full Invite"}</span>
             </button>
 
@@ -125,7 +125,7 @@ export default function ShareMeetingModal({ isOpen, onClose, roomName }: ShareMe
           </div>
 
           <div className="privacy-badge">
-            <ShieldCheck size={15} color="#22c55e" />
+            <ShieldCheck size={15} style={{ color: "rgb(var(--rgb-leaf-400))" }} />
             <span>End-to-end WebRTC encryption. Only participants with the link can join.</span>
           </div>
         </div>

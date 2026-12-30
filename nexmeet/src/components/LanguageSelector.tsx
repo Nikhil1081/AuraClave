@@ -99,7 +99,7 @@ export default function LanguageSelector({
         aria-label={`Select language (${currentLang.label})`}
         aria-expanded={open}
       >
-        <Globe size={18} color="#8ba6ff" />
+        <Globe size={18} style={{ color: "rgb(var(--rgb-verdigris-300))" }} />
         <span className="lang-name">
           {compact ? currentLang.code.toUpperCase() : currentLang.nativeName}
         </span>

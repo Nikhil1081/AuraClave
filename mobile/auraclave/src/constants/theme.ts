@@ -7,20 +7,28 @@ import '@/global.css';
 
 import { Platform } from 'react-native';
 
+/** The same values as nexmeet/src/styles/tokens.css. Change them together. */
+export const Brand = {
+  verdigris: '#45D0B8',
+  verdigrisDeep: '#0B6B60',
+} as const;
+
 export const Colors = {
   light: {
-    text: '#000000',
-    background: '#ffffff',
-    backgroundElement: '#F0F0F3',
-    backgroundSelected: '#E0E1E6',
-    textSecondary: '#60646C',
+    text: '#10201E',
+    background: '#FFFFFF',
+    backgroundElement: '#EDF3F1',
+    backgroundSelected: '#DAE6E2',
+    textSecondary: '#445650',
+    accent: '#0B6B60',
   },
   dark: {
-    text: '#ffffff',
-    background: '#000000',
-    backgroundElement: '#212225',
-    backgroundSelected: '#2E3135',
-    textSecondary: '#B0B4BA',
+    text: '#F1F7F4',
+    background: '#0B1312',
+    backgroundElement: '#162422',
+    backgroundSelected: '#283C39',
+    textSecondary: '#AABCB7',
+    accent: '#86E6D4',
   },
 } as const;
 

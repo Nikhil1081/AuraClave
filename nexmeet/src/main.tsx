@@ -7,8 +7,10 @@ import { WorkspaceProvider } from "./contexts/WorkspaceContext";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { LanguageProvider } from "./contexts/LanguageContext";
 
+// tokens.css holds every brand colour and both themes, so it comes first.
 // index.css carries the marketing, auth and meeting-room styles; the two files
 // after it are the 2.0 design system and application shell.
+import "./styles/tokens.css";
 import "./index.css";
 import "./styles/design-system.css";
 import "./styles/app-shell.css";

@@ -210,7 +210,7 @@ export default function Home() {
               <div className="ai-card-glow" />
               <div className="ai-card-header">
                 <img
-                  src="/assets/app-icon-clean.png"
+                  src="/assets/app-icon-clean.png?v=2"
                   alt="AuraClave"
                   className="ai-card-logo"
                 />

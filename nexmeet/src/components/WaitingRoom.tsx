@@ -25,7 +25,7 @@ export default function WaitingRoom({ roomName, status }: WaitingRoomProps) {
               <div className="pulse-ring ring-1" />
               <div className="pulse-ring ring-2" />
               <div className="pulse-icon">
-                <Users size={32} color="#a78bfa" />
+                <Users size={32} style={{ color: "rgb(var(--rgb-verdigris-300))" }} />
               </div>
             </div>
 
@@ -50,7 +50,7 @@ export default function WaitingRoom({ roomName, status }: WaitingRoomProps) {
         ) : (
           <>
             <div className="waiting-rejected-icon">
-              <ShieldAlert size={36} color="#f87171" />
+              <ShieldAlert size={36} style={{ color: "rgb(var(--rgb-rose-400))" }} />
             </div>
             <div className="eyebrow error">ADMISSION DECLINED</div>
             <h2>Entry Request Declined</h2>

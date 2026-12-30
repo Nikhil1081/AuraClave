@@ -18,6 +18,16 @@ export type RecorderParticipant = {
   isVideoMuted?: boolean;
 };
 
+/** Canvas cannot read CSS variables, so these repeat values from tokens.css. */
+const BRAND = {
+  stage: "#070d0d", // ink-950
+  tile: "#162422", // ink-800
+  avatar: "#45d0b8", // verdigris-400
+  onAvatar: "#041e1b", // on-brand
+  label: "rgba(7, 13, 13, 0.72)", // ink-950
+  labelText: "#f1f7f4" // ink-50
+};
+
 const FPS = 24;
 const WIDTH = 1280;
 const HEIGHT = 720;
@@ -206,7 +216,7 @@ export class MeetingRecorder {
   }
 
   private draw(ctx: CanvasRenderingContext2D, people: RecorderParticipant[]): void {
-    ctx.fillStyle = "#0b0f17";
+    ctx.fillStyle = BRAND.stage;
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
     const visible = people.slice(0, 16);
@@ -224,7 +234,7 @@ export class MeetingRecorder {
       roundedRect(ctx, x, y, tileW, tileH, TILE_RADIUS);
       ctx.clip();
 
-      ctx.fillStyle = "#151c2b";
+      ctx.fillStyle = BRAND.tile;
       ctx.fillRect(x, y, tileW, tileH);
 
       const video = person.isVideoMuted ? null : this.videoFor(person);
@@ -238,11 +248,11 @@ export class MeetingRecorder {
       } else {
         const initial = (person.name.trim()[0] ?? "?").toUpperCase();
         const radius = Math.min(tileW, tileH) * 0.18;
-        ctx.fillStyle = "#4f6ef7";
+        ctx.fillStyle = BRAND.avatar;
         ctx.beginPath();
         ctx.arc(x + tileW / 2, y + tileH / 2, radius, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = "#ffffff";
+        ctx.fillStyle = BRAND.onAvatar;
         ctx.font = `600 ${Math.round(radius)}px system-ui, sans-serif`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
@@ -252,10 +262,10 @@ export class MeetingRecorder {
       const label = person.name || "Someone";
       ctx.font = "500 15px system-ui, sans-serif";
       const labelWidth = ctx.measureText(label).width + 16;
-      ctx.fillStyle = "rgba(8, 11, 18, 0.72)";
+      ctx.fillStyle = BRAND.label;
       roundedRect(ctx, x + 10, y + tileH - 36, labelWidth, 26, 6);
       ctx.fill();
-      ctx.fillStyle = "#e9edf5";
+      ctx.fillStyle = BRAND.labelText;
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
       ctx.fillText(label, x + 18, y + tileH - 23);

@@ -449,7 +449,7 @@ export default function MeetingHistoryPage() {
                           controls
                           preload="metadata"
                           src={recording.url}
-                          style={{ width: "100%", borderRadius: 10, background: "#0b0f17" }}
+                          style={{ width: "100%", borderRadius: 10, background: "rgb(var(--rgb-ink-950))" }}
                         />
                         <div className="ac-row-between">
                           <span className="ac-small ac-dim">

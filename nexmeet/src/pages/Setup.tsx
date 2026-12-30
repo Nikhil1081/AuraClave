@@ -13,7 +13,7 @@ export default function Setup() {
           AuraClave is configured with internal database connectivity and secure JWT authentication.
         </p>
         <div className="setup-step">
-          <CheckCircle2 color="#22c55e" />
+          <CheckCircle2 style={{ color: "rgb(var(--rgb-leaf-400))" }} />
           <div>
             <b>Self-Hosted Database</b>
             <span>User authentication and session tokens are managed directly by your AuraClave backend without third-party sleep limits.</span>

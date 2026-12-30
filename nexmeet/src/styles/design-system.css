@@ -5,87 +5,8 @@
  * styles. Everything here is namespaced `ac-` or scoped to a CSS variable, so
  * the working meeting room is untouched.
  *
- * Dark is the default. Light is a real theme, not an inversion: surfaces,
- * borders and text each get their own value so contrast holds in both.
+ * Colour comes from tokens.css, which holds both themes. Dark is the default.
  */
-
-:root,
-:root[data-theme="dark"] {
-  color-scheme: dark;
-
-  /* Surfaces, from the page backwards to the frontmost panel. */
-  --ac-canvas: #0a0d14;
-  --ac-surface: #0f131d;
-  --ac-surface-raised: #141924;
-  --ac-surface-overlay: #1a202e;
-  --ac-surface-hover: rgba(255, 255, 255, 0.04);
-  --ac-surface-active: rgba(98, 136, 255, 0.12);
-
-  --ac-border: rgba(255, 255, 255, 0.08);
-  --ac-border-strong: rgba(255, 255, 255, 0.14);
-  --ac-border-focus: #6288ff;
-
-  --ac-text: #eef1f7;
-  --ac-text-secondary: #a3adc0;
-  --ac-text-muted: #6f7b91;
-  --ac-text-inverse: #0a0d14;
-
-  --ac-accent: #6288ff;
-  --ac-accent-hover: #7a9bff;
-  --ac-accent-soft: rgba(98, 136, 255, 0.14);
-  --ac-accent-text: #a8bdff;
-
-  --ac-success: #45c48c;
-  --ac-success-soft: rgba(69, 196, 140, 0.14);
-  --ac-warning: #e0a852;
-  --ac-warning-soft: rgba(224, 168, 82, 0.14);
-  --ac-danger: #e5607a;
-  --ac-danger-soft: rgba(229, 96, 122, 0.14);
-  --ac-info: #5bc0de;
-  --ac-info-soft: rgba(91, 192, 222, 0.14);
-
-  --ac-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
-  --ac-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-  --ac-shadow-lg: 0 20px 56px rgba(0, 0, 0, 0.45);
-}
-
-:root[data-theme="light"] {
-  color-scheme: light;
-
-  --ac-canvas: #f6f7fa;
-  --ac-surface: #ffffff;
-  --ac-surface-raised: #ffffff;
-  --ac-surface-overlay: #ffffff;
-  --ac-surface-hover: rgba(15, 19, 29, 0.04);
-  --ac-surface-active: rgba(68, 105, 230, 0.1);
-
-  --ac-border: rgba(15, 19, 29, 0.1);
-  --ac-border-strong: rgba(15, 19, 29, 0.18);
-  --ac-border-focus: #4469e6;
-
-  --ac-text: #141924;
-  --ac-text-secondary: #4d5767;
-  --ac-text-muted: #76808f;
-  --ac-text-inverse: #ffffff;
-
-  --ac-accent: #4469e6;
-  --ac-accent-hover: #3658cc;
-  --ac-accent-soft: rgba(68, 105, 230, 0.1);
-  --ac-accent-text: #3658cc;
-
-  --ac-success: #1f9d63;
-  --ac-success-soft: rgba(31, 157, 99, 0.1);
-  --ac-warning: #b4761a;
-  --ac-warning-soft: rgba(180, 118, 26, 0.1);
-  --ac-danger: #cc3350;
-  --ac-danger-soft: rgba(204, 51, 80, 0.1);
-  --ac-info: #2a8ba8;
-  --ac-info-soft: rgba(42, 139, 168, 0.1);
-
-  --ac-shadow-sm: 0 1px 2px rgba(15, 19, 29, 0.06);
-  --ac-shadow: 0 6px 20px rgba(15, 19, 29, 0.08);
-  --ac-shadow-lg: 0 18px 48px rgba(15, 19, 29, 0.12);
-}
 
 :root {
   /* A 4px scale keeps spacing consistent without per-component guesswork. */
@@ -208,7 +129,7 @@
 
 .ac-btn-primary {
   background: var(--ac-accent);
-  color: #ffffff;
+  color: var(--ac-on-accent);
   border-color: var(--ac-accent);
 }
 .ac-btn-primary:hover:not(:disabled) { background: var(--ac-accent-hover); border-color: var(--ac-accent-hover); }
@@ -220,7 +141,7 @@
 .ac-btn-ghost:hover:not(:disabled) { background: var(--ac-surface-hover); color: var(--ac-text); }
 
 .ac-btn-danger { background: var(--ac-danger-soft); color: var(--ac-danger); border-color: transparent; }
-.ac-btn-danger:hover:not(:disabled) { background: var(--ac-danger); color: #ffffff; }
+.ac-btn-danger:hover:not(:disabled) { background: var(--ac-danger-solid); color: rgb(var(--rgb-white)); }
 
 .ac-btn-sm { padding: 6px 10px; font-size: var(--ac-text-sm); }
 .ac-btn-full { width: 100%; }
@@ -244,7 +165,7 @@
 .ac-textarea,
 .ac-select {
   width: 100%;
-  border: 1px solid var(--ac-border-strong);
+  border: 1px solid var(--ac-border-control);
   border-radius: var(--ac-radius);
   background: var(--ac-canvas);
   color: var(--ac-text);
@@ -296,8 +217,8 @@
   height: 32px;
   flex-shrink: 0;
   border-radius: var(--ac-radius-pill);
-  background: linear-gradient(135deg, #6288ff, #8c70e9);
-  color: #ffffff;
+  background: linear-gradient(135deg, rgb(var(--rgb-verdigris-300)), rgb(var(--rgb-verdigris-500)));
+  color: rgb(var(--rgb-on-brand));
   font-weight: 700;
   font-size: var(--ac-text-sm);
   overflow: hidden;

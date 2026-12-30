@@ -100,7 +100,7 @@ export default function ProfileModal({ isOpen, onClose }: { isOpen: boolean; onC
       <div className="profile-modal" onClick={(e) => e.stopPropagation()}>
         <div className="profile-modal-header">
           <div className="flex items-center gap-2">
-            <User size={18} className="text-violet-400" />
+            <User size={18} className="text-brand" />
             <h3>Edit Profile & DP</h3>
           </div>
           <button className="icon-close" onClick={onClose} aria-label="Close">

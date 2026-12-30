@@ -45,7 +45,7 @@ export default function VerifyEmailPage() {
         {state === "done" && (
           <>
             <h2>
-              <CheckCircle2 size={20} style={{ verticalAlign: "-3px", marginRight: 8, color: "#45c48c" }} />
+              <CheckCircle2 size={20} style={{ verticalAlign: "-3px", marginRight: 8, color: "rgb(var(--rgb-leaf-400))" }} />
               Email confirmed
             </h2>
             <p className="muted">Thanks — that is all set.</p>

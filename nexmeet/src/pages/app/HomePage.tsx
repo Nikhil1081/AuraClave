@@ -217,7 +217,7 @@ export default function HomePage() {
         <section className="ac-panel">
           <div className="ac-panel-head">
             <h2 className="ac-h3">
-              <Sparkles size={15} style={{ verticalAlign: "-2px", marginRight: 6, color: "var(--ac-accent)" }} />
+              <Sparkles size={15} style={{ verticalAlign: "-2px", marginRight: 6, color: "var(--ac-ai)" }} />
               AI insights
             </h2>
             <Link className="ac-btn ac-btn-ghost ac-btn-sm" to="/app/assistant">

@@ -1104,7 +1104,7 @@ export default function AuraWeaveConference({
               }
             }}
           >
-            <Radio size={13} className="text-emerald-400 animate-pulse" />
+            <Radio size={13} className="text-live animate-pulse" />
             {isEditingTitle ? (
               <input
                 type="text"
@@ -1133,10 +1133,10 @@ export default function AuraWeaveConference({
                 }}
                 onClick={(e) => e.stopPropagation()}
                 style={{
-                  background: "rgba(0,0,0,0.5)",
-                  border: "1px solid rgba(139, 92, 246, 0.6)",
+                  background: "rgb(var(--rgb-shade) / 0.5)",
+                  border: "1px solid rgb(var(--rgb-verdigris-400) / 0.7)",
                   borderRadius: "4px",
-                  color: "#fff",
+                  color: "rgb(var(--rgb-white))",
                   fontSize: "12px",
                   padding: "2px 6px",
                   outline: "none"
@@ -1463,9 +1463,9 @@ export default function AuraWeaveConference({
             {/* Empty meeting placeholder when nobody else has joined */}
             {remotePeers.length === 0 && !hasScreenShare && (
               <div className="empty-stage-box">
-                <Radio size={36} className="text-violet-400 mb-2" />
+                <Radio size={36} className="text-brand mb-2" />
                 <h3>Waiting for participants</h3>
-                <p className="text-slate-400 text-sm">Other participants will appear here when they join.</p>
+                <p className="text-quiet text-sm">Other participants will appear here when they join.</p>
               </div>
             )}
               </div>
@@ -1553,7 +1553,7 @@ export default function AuraWeaveConference({
           <aside className="meeting-chat-drawer">
             <div className="chat-drawer-header">
               <div className="flex items-center gap-2">
-                <MessageSquare size={16} className="text-violet-400" />
+                <MessageSquare size={16} className="text-brand" />
                 <h3>Meeting Chat</h3>
               </div>
               <button
@@ -1573,7 +1573,7 @@ export default function AuraWeaveConference({
             <div className="chat-messages-scroll">
               {chatMessages.length === 0 ? (
                 <div className="chat-empty-state">
-                  <MessageSquare size={30} className="text-slate-600 mb-2" />
+                  <MessageSquare size={30} className="text-quiet mb-2" />
                   <p>No messages yet</p>
                   <span>Say hello to everyone in the room!</span>
                 </div>
@@ -1945,7 +1945,7 @@ export default function AuraWeaveConference({
           <div className="ai-modal" onClick={(e) => e.stopPropagation()}>
             <div className="ai-modal-header">
               <div className="flex items-center gap-2">
-                <Sparkles size={18} className="text-violet-400" />
+                <Sparkles size={18} className="text-ai" />
                 <h3>AuraClave AI Meeting Summary</h3>
               </div>
               <button className="icon-close" onClick={() => setShowAiModal(false)}>

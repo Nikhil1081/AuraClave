@@ -147,7 +147,7 @@ export default function InvitePage() {
         {phase === "accepted" && (
           <>
             <h2>
-              <CheckCircle2 size={20} style={{ verticalAlign: "-3px", marginRight: 8, color: "#45c48c" }} />
+              <CheckCircle2 size={20} style={{ verticalAlign: "-3px", marginRight: 8, color: "rgb(var(--rgb-leaf-400))" }} />
               You are in
             </h2>
             <p className="muted">Welcome to {invitation?.workspaceName}. Taking you there now…</p>

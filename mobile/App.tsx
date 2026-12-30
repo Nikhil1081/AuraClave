@@ -14,6 +14,7 @@ import {
 } from "react-native";
 import { Room, RoomEvent } from "livekit-client";
 import { AudioSession, registerGlobals } from "@livekit/react-native";
+import { colors } from "./theme";
 
 registerGlobals();
 
@@ -79,11 +80,11 @@ function AuthScreen({ onSignedIn }: { onSignedIn: (token: string, user: User) =>
         <Text style={styles.tagline}>Meet, collaborate, and connect.</Text>
         <View style={styles.card}>
           <Text style={styles.heading}>{isSignUp ? "Create your account" : "Welcome back"}</Text>
-          {isSignUp && <TextInput autoCapitalize="words" placeholder="Your name" placeholderTextColor="#8290a8" style={styles.input} value={name} onChangeText={setName} />}
-          <TextInput autoCapitalize="none" keyboardType="email-address" placeholder="Email address" placeholderTextColor="#8290a8" style={styles.input} value={email} onChangeText={setEmail} />
-          <TextInput secureTextEntry placeholder="Password" placeholderTextColor="#8290a8" style={styles.input} value={password} onChangeText={setPassword} />
+          {isSignUp && <TextInput autoCapitalize="words" placeholder="Your name" placeholderTextColor={colors.textMuted} style={styles.input} value={name} onChangeText={setName} />}
+          <TextInput autoCapitalize="none" keyboardType="email-address" placeholder="Email address" placeholderTextColor={colors.textMuted} style={styles.input} value={email} onChangeText={setEmail} />
+          <TextInput secureTextEntry placeholder="Password" placeholderTextColor={colors.textMuted} style={styles.input} value={password} onChangeText={setPassword} />
           <Pressable style={styles.primaryButton} onPress={submit} disabled={busy}>
-            {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>{isSignUp ? "Sign up" : "Log in"}</Text>}
+            {busy ? <ActivityIndicator color={colors.onAccent} /> : <Text style={styles.primaryText}>{isSignUp ? "Sign up" : "Log in"}</Text>}
           </Pressable>
           <Pressable onPress={() => setIsSignUp((value) => !value)} style={styles.linkButton}>
             <Text style={styles.linkText}>{isSignUp ? "Already have an account? Log in" : "New to AuraClave? Sign up"}</Text>
@@ -114,7 +115,7 @@ function Dashboard({ user, token, onJoin, onSignOut }: { user: User; token: stri
         </View>
         <View style={styles.card}>
           <Text style={styles.heading}>Join a meeting</Text>
-          <TextInput autoCapitalize="none" placeholder="Enter room code" placeholderTextColor="#8290a8" style={styles.input} value={room} onChangeText={setRoom} />
+          <TextInput autoCapitalize="none" placeholder="Enter room code" placeholderTextColor={colors.textMuted} style={styles.input} value={room} onChangeText={setRoom} />
           <Pressable style={styles.primaryButton} onPress={() => room.trim() && onJoin(room.trim())}>
             <Text style={styles.primaryText}>Join meeting</Text>
           </Pressable>
@@ -176,15 +177,15 @@ function Meeting({ roomName, authToken, user, onLeave }: { roomName: string; aut
           <View><Text style={styles.logoSmall}>AuraClave</Text><Text style={styles.muted}>{roomName}</Text></View>
           <Pressable onPress={onLeave}><Text style={styles.leaveText}>Leave</Text></Pressable>
         </View>
-        {error ? <Text style={styles.error}>{error}</Text> : !connected ? <ActivityIndicator color="#7c5cff" size="large" /> : (
+        {error ? <Text style={styles.error}>{error}</Text> : !connected ? <ActivityIndicator color={colors.accent} size="large" /> : (
           <>
             <Text style={styles.connected}>{participants.length} participant{participants.length === 1 ? "" : "s"}</Text>
             <View style={styles.participantGrid}>
               {participants.map((participant) => <View style={styles.participantTile} key={participant}><Text style={styles.avatar}>{participant.charAt(0).toUpperCase()}</Text><Text style={styles.participantName}>{participant}</Text></View>)}
             </View>
             <View style={styles.controls}>
-              <Pressable style={[styles.control, micOn && styles.controlActive]} onPress={toggleMic}><Text style={styles.controlText}>{micOn ? "Mute" : "Mic"}</Text></Pressable>
-              <Pressable style={[styles.control, cameraOn && styles.controlActive]} onPress={toggleCamera}><Text style={styles.controlText}>{cameraOn ? "Camera off" : "Camera"}</Text></Pressable>
+              <Pressable style={[styles.control, micOn && styles.controlActive]} onPress={toggleMic}><Text style={[styles.controlText, micOn && styles.controlTextActive]}>{micOn ? "Mute" : "Mic"}</Text></Pressable>
+              <Pressable style={[styles.control, cameraOn && styles.controlActive]} onPress={toggleCamera}><Text style={[styles.controlText, cameraOn && styles.controlTextActive]}>{cameraOn ? "Camera off" : "Camera"}</Text></Pressable>
             </View>
           </>
         )}
@@ -236,34 +237,35 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: "#0b1020" },
+  safe: { flex: 1, backgroundColor: colors.canvas },
   authContainer: { flexGrow: 1, justifyContent: "center", padding: 24 },
   dashboard: { flex: 1, padding: 24 },
   meeting: { flex: 1, padding: 20 },
-  logo: { color: "#fff", fontSize: 40, fontWeight: "800", letterSpacing: -1 },
-  logoSmall: { color: "#fff", fontSize: 22, fontWeight: "800" },
-  tagline: { color: "#9da8c0", fontSize: 16, marginTop: 8, marginBottom: 28 },
-  card: { backgroundColor: "#151d32", borderRadius: 22, padding: 20, borderWidth: 1, borderColor: "#283450" },
-  heading: { color: "#fff", fontSize: 22, fontWeight: "700", marginBottom: 18 },
-  input: { backgroundColor: "#0e1528", color: "#fff", borderRadius: 12, padding: 15, marginBottom: 12, borderWidth: 1, borderColor: "#2b3857", fontSize: 16 },
-  primaryButton: { backgroundColor: "#7c5cff", borderRadius: 12, alignItems: "center", padding: 16, marginTop: 4 },
-  primaryText: { color: "#fff", fontSize: 16, fontWeight: "700" },
+  logo: { color: colors.text, fontSize: 40, fontWeight: "800", letterSpacing: -1 },
+  logoSmall: { color: colors.text, fontSize: 22, fontWeight: "800" },
+  tagline: { color: colors.textSecondary, fontSize: 16, marginTop: 8, marginBottom: 28 },
+  card: { backgroundColor: colors.surface, borderRadius: 22, padding: 20, borderWidth: 1, borderColor: colors.border },
+  heading: { color: colors.text, fontSize: 22, fontWeight: "700", marginBottom: 18 },
+  input: { backgroundColor: colors.field, color: colors.text, borderRadius: 12, padding: 15, marginBottom: 12, borderWidth: 1, borderColor: colors.borderControl, fontSize: 16 },
+  primaryButton: { backgroundColor: colors.accent, borderRadius: 12, alignItems: "center", padding: 16, marginTop: 4 },
+  primaryText: { color: colors.onAccent, fontSize: 16, fontWeight: "700" },
   linkButton: { alignItems: "center", marginTop: 18 },
-  linkText: { color: "#a996ff", fontWeight: "600" },
+  linkText: { color: colors.accentText, fontWeight: "600" },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 30 },
-  muted: { color: "#9da8c0", marginTop: 4 },
+  muted: { color: colors.textSecondary, marginTop: 4 },
   hero: { marginVertical: 20 },
-  heroTitle: { color: "#fff", fontSize: 30, fontWeight: "800", marginBottom: 8 },
-  smallPrint: { color: "#71809b", textAlign: "center", marginTop: 26, lineHeight: 20 },
-  leaveText: { color: "#ff7180", fontWeight: "700" },
-  error: { color: "#ff9ba5", backgroundColor: "#351b2a", padding: 14, borderRadius: 12, marginBottom: 20 },
-  connected: { color: "#9da8c0", marginBottom: 16 },
+  heroTitle: { color: colors.text, fontSize: 30, fontWeight: "800", marginBottom: 8 },
+  smallPrint: { color: colors.textMuted, textAlign: "center", marginTop: 26, lineHeight: 20 },
+  leaveText: { color: colors.danger, fontWeight: "700" },
+  error: { color: colors.dangerText, backgroundColor: colors.dangerSurface, padding: 14, borderRadius: 12, marginBottom: 20 },
+  connected: { color: colors.textSecondary, marginBottom: 16 },
   participantGrid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
-  participantTile: { backgroundColor: "#151d32", borderRadius: 16, minHeight: 130, width: "48%", alignItems: "center", justifyContent: "center", padding: 12 },
-  avatar: { backgroundColor: "#7c5cff", color: "#fff", borderRadius: 30, width: 52, height: 52, textAlign: "center", paddingTop: 13, fontSize: 22, fontWeight: "700" },
-  participantName: { color: "#fff", marginTop: 10, textAlign: "center" },
+  participantTile: { backgroundColor: colors.surface, borderRadius: 16, minHeight: 130, width: "48%", alignItems: "center", justifyContent: "center", padding: 12 },
+  avatar: { backgroundColor: colors.accent, color: colors.onAccent, borderRadius: 30, width: 52, height: 52, textAlign: "center", paddingTop: 13, fontSize: 22, fontWeight: "700" },
+  participantName: { color: colors.text, marginTop: 10, textAlign: "center" },
   controls: { flexDirection: "row", justifyContent: "center", gap: 12, marginTop: "auto", paddingVertical: 20 },
-  control: { backgroundColor: "#26324c", borderRadius: 25, paddingVertical: 14, paddingHorizontal: 22 },
-  controlActive: { backgroundColor: "#7c5cff" },
-  controlText: { color: "#fff", fontWeight: "700" }
+  control: { backgroundColor: colors.control, borderRadius: 25, paddingVertical: 14, paddingHorizontal: 22 },
+  controlActive: { backgroundColor: colors.accent },
+  controlText: { color: colors.text, fontWeight: "700" },
+  controlTextActive: { color: colors.onAccent }
 });

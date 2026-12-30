@@ -1,0 +1,193 @@
+/*
+ * AuraClave brand tokens: the single source of colour for the web client.
+ *
+ * Every colour in index.css, design-system.css and app-shell.css resolves to
+ * something in this file. To adjust the brand, change it here and nowhere else.
+ *
+ *   Verdigris  the brand colour: people, actions, selection, focus
+ *   Apricot    the "aura": anything the AI does, and the warm end of the mark
+ *   Pine ink   the neutrals, green-black rather than navy
+ *
+ * Section 1 is the raw palette, written as RGB channels so one token serves
+ * every opacity: rgb(var(--rgb-verdigris-400) / 0.2).
+ * Section 2 gives those colours a job, once for dark and once for light.
+ * Components in the app shell use section 2. The marketing, auth and meeting
+ * screens are dark in both themes and use section 1 directly.
+ *
+ * mobile/theme.ts and mobile/auraclave/src/constants/theme.ts carry the same
+ * values for iOS and Android. Change them together.
+ */
+
+/* ── 1. Palette ───────────────────────────────────────────────────────────── */
+
+:root {
+  --rgb-ink-950: 7 13 13;
+  --rgb-ink-900: 11 19 18;
+  --rgb-ink-850: 16 27 26;
+  --rgb-ink-800: 22 36 34;
+  --rgb-ink-750: 28 45 43;
+  --rgb-ink-700: 40 60 57;
+  --rgb-ink-600: 61 84 80;
+  --rgb-ink-500: 96 120 115;
+  --rgb-ink-400: 150 171 166;
+  --rgb-ink-300: 170 188 183;
+  --rgb-ink-200: 203 217 212;
+  --rgb-ink-100: 228 238 234;
+  --rgb-ink-50: 241 247 244;
+
+  --rgb-verdigris-200: 184 243 230;
+  --rgb-verdigris-300: 134 230 212;
+  --rgb-verdigris-400: 69 208 184;
+  --rgb-verdigris-500: 38 178 156;
+  --rgb-verdigris-700: 11 107 96;
+  --rgb-verdigris-800: 9 84 76;
+  --rgb-verdigris-900: 8 58 53;
+
+  --rgb-apricot-200: 255 217 194;
+  --rgb-apricot-300: 255 189 153;
+  --rgb-apricot-400: 255 160 114;
+  --rgb-apricot-700: 160 72 28;
+  --rgb-apricot-800: 104 52 28;
+
+  --rgb-champagne-300: 240 217 154;
+
+  --rgb-leaf-300: 184 230 150;
+  --rgb-leaf-400: 143 209 106;
+  --rgb-leaf-600: 62 118 36;
+  --rgb-leaf-700: 48 94 28;
+  --rgb-leaf-950: 24 44 16;
+
+  --rgb-gold-300: 250 221 125;
+  --rgb-gold-400: 242 201 76;
+
+  --rgb-rose-300: 255 171 181;
+  --rgb-rose-400: 255 125 141;
+  --rgb-rose-600: 205 43 71;
+  --rgb-rose-700: 171 31 56;
+  --rgb-rose-950: 56 16 24;
+
+  --rgb-sky-400: 143 195 224;
+
+  --rgb-white: 255 255 255;
+  /* Hairlines and hover washes on dark surfaces. */
+  --rgb-mist: 220 243 236;
+  /* Shadows and scrims. */
+  --rgb-shade: 2 7 6;
+  /* Text and icons on a verdigris or apricot fill. */
+  --rgb-on-brand: 4 30 27;
+
+  /* Another company's colour, not ours to change. */
+  --rgb-whatsapp: 37 211 102;
+}
+
+/* ── 2. Roles ─────────────────────────────────────────────────────────────── */
+
+/* The listed screens are dark whatever the theme, so app components that
+   appear inside them (inputs, pickers, buttons) must take the dark roles. */
+:root,
+:root[data-theme="dark"],
+.marketing,
+.auth-layout,
+.center-page,
+.meeting-page,
+.waiting-room-shell,
+.pip-body {
+  color-scheme: dark;
+
+  /* Surfaces, from the page backwards to the frontmost panel. */
+  --ac-canvas: rgb(var(--rgb-ink-900));
+  --ac-surface: rgb(var(--rgb-ink-850));
+  --ac-surface-raised: rgb(var(--rgb-ink-800));
+  --ac-surface-overlay: rgb(var(--rgb-ink-750));
+  --ac-surface-hover: rgb(var(--rgb-mist) / 0.06);
+  --ac-surface-active: rgb(var(--rgb-verdigris-400) / 0.14);
+
+  --ac-border: rgb(var(--rgb-mist) / 0.1);
+  --ac-border-strong: rgb(var(--rgb-mist) / 0.18);
+  /* Edges of inputs, which WCAG 1.4.11 asks to reach 3:1. */
+  --ac-border-control: rgb(var(--rgb-ink-500));
+  --ac-border-focus: rgb(var(--rgb-verdigris-400));
+
+  --ac-text: rgb(var(--rgb-ink-50));
+  --ac-text-secondary: rgb(var(--rgb-ink-300));
+  --ac-text-muted: rgb(var(--rgb-ink-400));
+  --ac-text-inverse: rgb(var(--rgb-ink-900));
+
+  --ac-accent: rgb(var(--rgb-verdigris-400));
+  --ac-accent-hover: rgb(var(--rgb-verdigris-300));
+  --ac-accent-soft: rgb(var(--rgb-verdigris-400) / 0.1);
+  --ac-accent-text: rgb(var(--rgb-verdigris-300));
+  --ac-on-accent: rgb(var(--rgb-on-brand));
+
+  --ac-ai: rgb(var(--rgb-apricot-300));
+
+  --ac-success: rgb(var(--rgb-leaf-400));
+  --ac-success-soft: rgb(var(--rgb-leaf-400) / 0.14);
+  --ac-warning: rgb(var(--rgb-gold-400));
+  --ac-warning-soft: rgb(var(--rgb-gold-400) / 0.14);
+  --ac-danger: rgb(var(--rgb-rose-400));
+  --ac-danger-soft: rgb(var(--rgb-rose-400) / 0.14);
+  /* Danger as a fill, dark enough for white text. */
+  --ac-danger-solid: rgb(var(--rgb-rose-600));
+  --ac-info: rgb(var(--rgb-sky-400));
+  --ac-info-soft: rgb(var(--rgb-sky-400) / 0.14);
+
+  --ac-scrim: rgb(var(--rgb-shade) / 0.62);
+  --ac-shadow-sm: 0 1px 2px rgb(var(--rgb-shade) / 0.3);
+  --ac-shadow: 0 8px 24px rgb(var(--rgb-shade) / 0.35);
+  --ac-shadow-lg: 0 20px 56px rgb(var(--rgb-shade) / 0.45);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --ac-canvas: #f3f7f5;
+  --ac-surface: #ffffff;
+  --ac-surface-raised: #ffffff;
+  --ac-surface-overlay: #ffffff;
+  --ac-surface-hover: rgb(var(--rgb-ink-850) / 0.05);
+  --ac-surface-active: rgb(var(--rgb-verdigris-700) / 0.11);
+
+  --ac-border: rgb(var(--rgb-ink-850) / 0.12);
+  --ac-border-strong: rgb(var(--rgb-ink-850) / 0.2);
+  --ac-border-control: #7a8c87;
+  --ac-border-focus: rgb(var(--rgb-verdigris-700));
+
+  --ac-text: #10201e;
+  --ac-text-secondary: #445650;
+  --ac-text-muted: #586a65;
+  --ac-text-inverse: #ffffff;
+
+  --ac-accent: rgb(var(--rgb-verdigris-700));
+  --ac-accent-hover: rgb(var(--rgb-verdigris-800));
+  --ac-accent-soft: rgb(var(--rgb-verdigris-700) / 0.1);
+  --ac-accent-text: #095e54;
+  --ac-on-accent: #ffffff;
+
+  --ac-ai: #a0481c;
+
+  --ac-success: #37691f;
+  --ac-success-soft: rgb(var(--rgb-leaf-600) / 0.12);
+  --ac-warning: #7a5200;
+  --ac-warning-soft: rgb(var(--rgb-gold-400) / 0.22);
+  --ac-danger: #b0213c;
+  --ac-danger-soft: rgb(var(--rgb-rose-600) / 0.1);
+  --ac-danger-solid: rgb(var(--rgb-rose-600));
+  --ac-info: #265c7a;
+  --ac-info-soft: rgb(38 92 122 / 0.1);
+
+  --ac-scrim: rgb(var(--rgb-ink-900) / 0.5);
+  --ac-shadow-sm: 0 1px 2px rgb(var(--rgb-ink-850) / 0.07);
+  --ac-shadow: 0 6px 20px rgb(var(--rgb-ink-850) / 0.09);
+  --ac-shadow-lg: 0 18px 48px rgb(var(--rgb-ink-850) / 0.14);
+}
+
+/* Native checkboxes, radios and selected text follow the brand too. */
+:root { accent-color: var(--ac-accent); }
+::selection { background: rgb(var(--rgb-verdigris-500) / 0.4); }
+
+/* Icon colours used from JSX. */
+.text-brand { color: rgb(var(--rgb-verdigris-300)); }
+.text-ai { color: rgb(var(--rgb-apricot-300)); }
+.text-live { color: rgb(var(--rgb-leaf-400)); }
+.text-quiet { color: rgb(var(--rgb-ink-400)); }
