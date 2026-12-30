@@ -1,0 +1,158 @@
+/*
+ * Phones only.
+ *
+ * Every rule sits behind (pointer: coarse), a touch screen as the main input,
+ * so a PC never matches it, however narrow the window. Loaded last.
+ *
+ * Gives a phone every meeting control a PC has, on screen at once. Before
+ * this the meeting header was wider than the phone, which pushed the toolbar
+ * out of view, and actions that appear on hover could not be reached by touch.
+ */
+
+@media (pointer: coarse) {
+  /* Lets the Android app tell whether the site already has these rules. */
+  :root { --ac-phone: 1; }
+
+  /* Hover is not available, so what it reveals is always shown. */
+  .tile-host-actions,
+  .ac-message-actions,
+  .profile-mini .profile-mini-edit { opacity: 1; }
+}
+
+/* Rows of details and buttons wrap instead of running off the edge. */
+@media (pointer: coarse) and (max-width: 600px) {
+  .ac-list-row { flex-wrap: wrap; }
+  .ac-list-row > .ac-grow { flex: 1 1 calc(100% - 48px); }
+  .ac-list-row > .ac-grow > .ac-row { flex-wrap: wrap; }
+  .ai-modal-footer { flex-wrap: wrap; }
+}
+
+/* ── Meeting, upright or sideways ─────────────────────────────────────────── */
+
+@media (pointer: coarse) and (max-width: 900px), (pointer: coarse) and (max-height: 500px) {
+  .meeting-page { height: 100dvh; width: 100%; overflow: hidden; }
+
+  .meeting-header {
+    position: relative;
+    z-index: 110;
+    height: auto;
+    min-height: 0;
+    gap: 6px;
+    padding: 6px 8px;
+  }
+  .meeting-brand { flex: none; gap: 0; }
+  .meeting-brand .brand-text-col,
+  .meeting-brand .meeting-divider { display: none; }
+  .meeting-header-actions { flex: 1; min-width: 0; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+
+  .auraweave-badge { display: inline-flex !important; flex: 1 1 56px; min-width: 0; padding: 8px; }
+  .auraweave-badge > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .auraweave-badge input { width: 100%; min-width: 0; }
+  .audience-pill { gap: 4px; }
+  .meeting-connection-status { padding: 6px; }
+  .meeting-connection-error { order: 9; flex-basis: 100%; max-width: 100%; text-align: right; }
+
+  /* Icons only. Each button keeps its spoken label and title. */
+  .meeting-header-actions .control-btn,
+  .meeting-share-pill { width: 34px; height: 36px; flex: none; padding: 0; justify-content: center; border-radius: 12px; }
+  .meeting-header-actions .control-btn > span,
+  .meeting-share-pill > span { display: none; }
+
+  .reaction-picker-wrap .emoji-picker {
+    position: fixed;
+    inset: 58px 8px auto;
+    width: auto;
+    max-width: none;
+    max-height: min(380px, calc(100dvh - 72px));
+  }
+
+  /* The toolbar takes its own space instead of floating over the video. */
+  .meeting-content { padding: 6px !important; min-height: 0; }
+  .meeting-footer {
+    position: relative;
+    inset: auto;
+    left: auto;
+    bottom: auto;
+    width: 100%;
+    max-width: none;
+    transform: none;
+    flex: none;
+    padding: 0 6px calc(6px + env(safe-area-inset-bottom));
+  }
+  .meeting-controls-wrap {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+    width: 100%;
+    max-width: none;
+    padding: 6px;
+    overflow: visible;
+  }
+  .meeting-controls-wrap .controls-group { display: contents; }
+  .meeting-controls-wrap .controls-divider { display: none; }
+  .meeting-page .meeting-controls-wrap .control-btn,
+  .meeting-page .meeting-controls-wrap .lang-btn {
+    width: 100% !important;
+    min-width: 0;
+    height: 46px !important;
+    padding: 4px 1px !important;
+    border-radius: 12px !important;
+    flex-direction: column !important;
+    gap: 3px !important;
+  }
+  .meeting-controls-wrap .language-selector-wrap { width: 100%; min-width: 0; }
+  .meeting-page .meeting-controls-wrap .control-btn .btn-label,
+  .meeting-page .meeting-controls-wrap .lang-btn .lang-name {
+    display: block !important;
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 9.5px !important;
+    letter-spacing: -0.01em;
+    font-weight: 500;
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+  .meeting-controls-wrap .lang-dropdown {
+    position: fixed;
+    inset: auto 12px calc(124px + env(safe-area-inset-bottom));
+    width: auto;
+    max-height: calc(100dvh - 200px);
+    transform: none;
+  }
+
+  /* Chat, polls and Q&A cover the stage, with the toolbar still in reach. */
+  .meeting-content.with-chat .meeting-chat-drawer,
+  .meeting-content.with-chat .engagement-panel {
+    position: absolute;
+    inset: 6px;
+    z-index: 60;
+    width: auto;
+    max-width: none;
+    height: auto;
+    max-height: none;
+    margin: 0;
+  }
+
+  /* Focus layout keeps everyone else in a strip, as it does on a PC. */
+  .auraweave-grid.layout-focus { display: flex; flex-direction: column; }
+  .auraweave-grid.layout-focus .focus-main { flex: 1; min-height: 0; }
+  .auraweave-grid.layout-focus .focus-sidebar {
+    display: flex;
+    flex-direction: row;
+    flex: none;
+    width: 100%;
+    height: 92px;
+    overflow: auto hidden;
+  }
+  .auraweave-grid.layout-focus .focus-sidebar .auraweave-tile { flex: 0 0 132px; height: 100%; min-height: 0; }
+}
+
+/* Sideways there is width to spare and little height: one row of controls. */
+@media (pointer: coarse) and (max-height: 500px) {
+  .meeting-header { padding-block: 4px; }
+  .meeting-controls-wrap { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 4px; }
+  .meeting-page .meeting-controls-wrap .control-btn,
+  .meeting-page .meeting-controls-wrap .lang-btn { height: 40px !important; }
+  .meeting-controls-wrap .lang-dropdown { inset: auto 25% calc(56px + env(safe-area-inset-bottom)); max-height: calc(100dvh - 70px); }
+  .toolbar-collapse-handle-wrap { display: none; }
+}

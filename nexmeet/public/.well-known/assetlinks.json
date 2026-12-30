@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.auraclave.mobile",
+      "sha256_cert_fingerprints": ["5B:B5:1D:23:1D:8F:71:1C:C2:5D:C9:5A:74:A7:FD:01:9A:82:53:16:55:40:6C:61:50:CB:A1:AE:EB:1D:F6:84"]
+    }
+  }
+]
