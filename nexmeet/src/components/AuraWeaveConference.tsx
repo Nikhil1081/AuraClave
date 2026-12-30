@@ -52,6 +52,7 @@ import { useLanguage } from "../contexts/LanguageContext";
 import { aiApi, meetingApi } from "../api/index.js";
 import { Field, Modal } from "./ui/index.js";
 import MeetingEngagementPanel from "./MeetingEngagementPanel.js";
+import TrackAudio from "./TrackAudio";
 import { MeetingRecorder, type RecorderParticipant } from "../lib/meetingRecorder.js";
 import { recordingApi } from "../api/index.js";
 import { useSocketEvent } from "../hooks/useSocketEvent.js";
@@ -656,6 +657,7 @@ export default function AuraWeaveConference({
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [recordingError, setRecordingError] = useState("");
   const [recordingNotice, setRecordingNotice] = useState("");
+  const [shareNotice, setShareNotice] = useState("");
   /** 0..1 while a finished recording uploads, null when idle. */
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const recorderRef = useRef<MeetingRecorder | null>(null);
@@ -827,6 +829,15 @@ export default function AuraWeaveConference({
    * not trap someone in a room they asked to leave; `keepalive` is not
    * available here, so the request is simply left in flight.
    */
+  const handleScreenShare = async () => {
+    const outcome = await toggleScreenShare();
+    setShareNotice(
+      outcome === "silent"
+        ? "Sharing without sound. To include it, stop, share again, and turn on the sound option when you pick what to share."
+        : ""
+    );
+  };
+
   const handleLeave = () => {
     if (meetingId) void meetingApi.leave(meetingId).catch(() => {});
     navigate("/app/meetings");
@@ -1253,6 +1264,14 @@ export default function AuraWeaveConference({
               Saving the recording for everyone… {Math.round(uploadProgress * 100)}%
             </div>
           )}
+          {shareNotice && isScreenSharing && (
+            <div className="meeting-inline-notice" role="status">
+              {shareNotice}
+              <button type="button" onClick={() => setShareNotice("")} aria-label="Dismiss">
+                <X size={14} />
+              </button>
+            </div>
+          )}
           {recordingNotice && (
             <div className="meeting-inline-notice" role="status">
               {recordingNotice}
@@ -1668,7 +1687,7 @@ export default function AuraWeaveConference({
               <button
                 type="button"
                 className={`control-btn tint-share ${isScreenSharing ? "accent" : ""}`}
-                onClick={toggleScreenShare}
+                onClick={() => void handleScreenShare()}
                 title="Share Screen to all attendees"
                 aria-label={isScreenSharing ? "Stop sharing screen" : "Share screen"}
               >
@@ -2032,25 +2051,7 @@ function RemotePeerTile({
   const initial = (peer.name.trim() || "P")[0].toUpperCase();
   // Always show video if stream exists - mute status doesn't hide video, only audio
   const showVideo = Boolean(peer.stream) && (!peer.isVideoMuted || peer.isScreenSharing);
-  const audioRef = useRef<HTMLAudioElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
-
-  // Dedicated background audio pipeline: guarantees remote voice is always heard even when video is off
-  useEffect(() => {
-    if (audioRef.current && peer.stream) {
-      if (audioRef.current.srcObject !== peer.stream) {
-        audioRef.current.srcObject = peer.stream;
-      }
-      audioRef.current.volume = 1;
-      audioRef.current.muted = false;
-      const playAudio = () => audioRef.current?.play().catch(() => {});
-      audioRef.current.oncanplay = playAudio;
-      playAudio();
-    }
-    return () => {
-      if (audioRef.current) audioRef.current.oncanplay = null;
-    };
-  }, [peer.stream]);
 
   // Video playback
   useEffect(() => {
@@ -2087,7 +2088,7 @@ function RemotePeerTile({
         </div>
       )}
       {/* Background audio pipeline: guarantees 100% audio transmission regardless of video visibility */}
-      <audio ref={audioRef} autoPlay playsInline controls={false} />
+      {peer.stream?.getAudioTracks().map((track) => <TrackAudio key={track.id} track={track} />)}
 
       <video
         ref={videoRef}

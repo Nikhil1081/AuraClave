@@ -5,8 +5,9 @@ import { Eye, LoaderCircle, Radio, TriangleAlert } from "lucide-react";
 import Brand from "../components/Brand";
 import { meetingApi } from "../api/index.js";
 import { ApiError } from "../api/client.js";
+import TrackAudio from "../components/TrackAudio";
 
-type Tile = { id: string; name: string; video?: MediaStreamTrack; audio?: MediaStreamTrack };
+type Tile = { id: string; name: string; video?: MediaStreamTrack; audio: MediaStreamTrack[] };
 
 /**
  * View-only stream of a live meeting.
@@ -30,11 +31,13 @@ export default function Watch() {
   const sync = useCallback((room: Room) => {
     const next: Tile[] = [];
     for (const participant of room.remoteParticipants.values()) {
-      const tile: Tile = { id: participant.identity, name: participant.name || "Someone" };
+      const tile: Tile = { id: participant.identity, name: participant.name || "Someone", audio: [] };
+      const sharing = Boolean(participant.getTrackPublication(Track.Source.ScreenShare)?.track);
       for (const publication of participant.trackPublications.values()) {
         if (!publication.track) continue;
+        if (sharing && publication.source === Track.Source.Camera) continue;
         if (publication.kind === Track.Kind.Video) tile.video = publication.track.mediaStreamTrack;
-        if (publication.kind === Track.Kind.Audio) tile.audio = publication.track.mediaStreamTrack;
+        if (publication.kind === Track.Kind.Audio) tile.audio.push(publication.track.mediaStreamTrack);
       }
       next.push(tile);
     }
@@ -56,6 +59,7 @@ export default function Watch() {
     room
       .on(RoomEvent.TrackSubscribed, (_t: RemoteTrack, _p: RemoteTrackPublication) => onChange())
       .on(RoomEvent.TrackUnsubscribed, onChange)
+      .on(RoomEvent.TrackUnpublished, onChange)
       .on(RoomEvent.ParticipantConnected, onChange)
       .on(RoomEvent.ParticipantDisconnected, onChange)
       .on(RoomEvent.Disconnected, () => {
@@ -149,15 +153,10 @@ export default function Watch() {
 
 function WatchTile({ tile }: { tile: Tile }) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const audioRef = useRef<HTMLAudioElement>(null);
 
   useEffect(() => {
     if (videoRef.current && tile.video) videoRef.current.srcObject = new MediaStream([tile.video]);
   }, [tile.video]);
-
-  useEffect(() => {
-    if (audioRef.current && tile.audio) audioRef.current.srcObject = new MediaStream([tile.audio]);
-  }, [tile.audio]);
 
   return (
     <div className="watch-tile">
@@ -167,7 +166,7 @@ function WatchTile({ tile }: { tile: Tile }) {
         <div className="watch-tile-placeholder">{tile.name.charAt(0).toUpperCase()}</div>
       )}
       {/* Audio is a separate element so a camera-off participant is still heard. */}
-      <audio ref={audioRef} autoPlay />
+      {tile.audio.map((track) => <TrackAudio key={track.id} track={track} />)}
       <span className="watch-tile-name">{tile.name}</span>
     </div>
   );

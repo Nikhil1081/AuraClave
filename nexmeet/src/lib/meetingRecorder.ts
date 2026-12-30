@@ -62,8 +62,8 @@ export class MeetingRecorder {
   private drawTimer: number | null = null;
   private audioContext: AudioContext | null = null;
   private mixDestination: MediaStreamAudioDestinationNode | null = null;
-  /** One entry per participant currently wired into the mix. */
-  private audioSources = new Map<string, { node: MediaStreamAudioSourceNode; stream: MediaStream }>();
+  /** One entry per audio track currently wired into the mix. */
+  private audioSources = new Map<string, { node: MediaStreamAudioSourceNode }>();
   /** Video elements kept alive so the canvas has something to draw from. */
   private videos = new Map<string, HTMLVideoElement>();
   private mimeType = "video/webm";
@@ -167,25 +167,21 @@ export class MeetingRecorder {
     const destination = this.mixDestination;
     if (!context || !destination) return;
 
+    // One source per track, not per person: a source node reads only the first
+    // audio track of a stream, which left shared sound out of the recording.
     const present = new Set<string>();
 
     for (const person of people) {
-      const stream = person.stream;
-      if (!stream || stream.getAudioTracks().length === 0) continue;
-      present.add(person.id);
-
-      const existing = this.audioSources.get(person.id);
-      // The stream object itself can be replaced on a republish, so compare it
-      // rather than assuming an id that is present is still the same source.
-      if (existing && existing.stream === stream) continue;
-      if (existing) existing.node.disconnect();
-
-      try {
-        const node = context.createMediaStreamSource(stream);
-        node.connect(destination);
-        this.audioSources.set(person.id, { node, stream });
-      } catch {
-        // Some streams cannot be wired up twice; skip rather than fail.
+      for (const track of person.stream?.getAudioTracks() ?? []) {
+        present.add(track.id);
+        if (this.audioSources.has(track.id)) continue;
+        try {
+          const node = context.createMediaStreamSource(new MediaStream([track]));
+          node.connect(destination);
+          this.audioSources.set(track.id, { node });
+        } catch {
+          // Some tracks cannot be wired up twice; skip rather than fail.
+        }
       }
     }
 

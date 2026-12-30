@@ -7,7 +7,9 @@ import {
   RemoteTrackPublication,
   ConnectionQuality,
   type Participant,
-  type RemoteTrack
+  type RemoteTrack,
+  type AudioCaptureOptions,
+  type ScreenShareCaptureOptions
 } from "livekit-client";
 import { meetingApi } from "../api/index.js";
 
@@ -46,6 +48,21 @@ export interface ChatMessage {
   isSelf: boolean;
 }
 
+/**
+ * Offers sound along with the picture. Voice clean-up is off because it
+ * mangles music and film, and the meeting's own voices are left out so that
+ * nobody hears themselves come back.
+ */
+const SCREEN_SHARE_OPTIONS: ScreenShareCaptureOptions = {
+  audio: {
+    echoCancellation: false,
+    noiseSuppression: false,
+    autoGainControl: false,
+    restrictOwnAudio: true
+  } as AudioCaptureOptions,
+  systemAudio: "include"
+};
+
 function participantPeerId(participant: Participant): string {
   return participant.identity;
 }
@@ -61,9 +78,14 @@ function participantStream(participant: Participant, stream = new MediaStream())
       tracks.push(publication.track.mediaStreamTrack);
     }
   });
+  // The microphone goes ahead of shared sound: captions listen to the first
+  // audio track, and should hear the person rather than their video.
+  const microphone = participant.getTrackPublication(Track.Source.Microphone)?.track?.mediaStreamTrack;
+  tracks.sort((a, b) => Number(b === microphone) - Number(a === microphone));
+  const micIsLate = microphone !== undefined && stream.getAudioTracks()[0] !== microphone;
   const desiredTracks = new Set(tracks);
   stream.getTracks().forEach((track) => {
-    if (!desiredTracks.has(track)) stream.removeTrack(track);
+    if (!desiredTracks.has(track) || (micIsLate && track.kind === "audio")) stream.removeTrack(track);
   });
   tracks.forEach((track) => {
     if (!stream.getTracks().includes(track)) stream.addTrack(track);
@@ -412,7 +434,7 @@ export function useAuraWeave({
             await room.localParticipant.setMicrophoneEnabled(microphoneEnabled);
             await room.localParticipant.setCameraEnabled(cameraEnabled);
             if (screenShareEnabled) {
-              await room.localParticipant.setScreenShareEnabled(true);
+              await room.localParticipant.setScreenShareEnabled(true, SCREEN_SHARE_OPTIONS);
             }
             syncLocal();
             syncPeers();
@@ -463,16 +485,16 @@ export function useAuraWeave({
     syncLocal();
   }, [room, syncLocal]);
 
-  const toggleScreenShare = useCallback(async () => {
+  /** Resolves to "silent" when a share has just started without any sound. */
+  const toggleScreenShare = useCallback(async (): Promise<"silent" | undefined> => {
     try {
       const willEnable = !room.localParticipant.isScreenShareEnabled;
-      // setScreenShareEnabled(enabled, captureOptions)
-      // Passing { audio: true } prompts for and captures tab/system audio alongside the screen share
-      await room.localParticipant.setScreenShareEnabled(willEnable, { audio: true });
+      await room.localParticipant.setScreenShareEnabled(willEnable, SCREEN_SHARE_OPTIONS);
       if (willEnable) {
         const publication = room.localParticipant.getTrackPublication(Track.Source.ScreenShare);
         const mediaTrack = publication?.track?.mediaStreamTrack;
         if (mediaTrack) mediaTrack.contentHint = "detail";
+        if (mediaTrack && !room.localParticipant.getTrackPublication(Track.Source.ScreenShareAudio)) return "silent";
       }
     } catch (err) {
       console.error("Screen share error:", err);
