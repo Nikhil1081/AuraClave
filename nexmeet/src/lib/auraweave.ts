@@ -52,7 +52,11 @@ function participantPeerId(participant: Participant): string {
 
 function participantStream(participant: Participant, stream = new MediaStream()): MediaStream {
   const tracks: MediaStreamTrack[] = [];
+  // A <video> plays only the first video track it is given. The camera was
+  // usually published first, so viewers saw it instead of the shared screen.
+  const sharing = Boolean(participant.getTrackPublication(Track.Source.ScreenShare)?.track);
   participant.trackPublications.forEach((publication) => {
+    if (sharing && publication.source === Track.Source.Camera) return;
     if (publication.track?.mediaStreamTrack) {
       tracks.push(publication.track.mediaStreamTrack);
     }
@@ -332,6 +336,9 @@ export function useAuraWeave({
         room
           .on(RoomEvent.TrackSubscribed, onTrackChanged)
           .on(RoomEvent.TrackUnsubscribed, onTrackChanged)
+          // Unsubscribed fires while the track is still listed, so a screen that
+          // has just stopped is only gone, and the camera back, after this one.
+          .on(RoomEvent.TrackUnpublished, onParticipantChanged)
           .on(RoomEvent.LocalTrackPublished, () => syncLocal())
           .on(RoomEvent.LocalTrackUnpublished, () => syncLocal())
           .on(RoomEvent.TrackMuted, onParticipantChanged)
